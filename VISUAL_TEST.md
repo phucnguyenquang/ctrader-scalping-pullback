@@ -28,3 +28,15 @@ A regression test covers the observed 467-point/102-slot viewport and 2× backin
 - Weekend closure prevented live ticks, signal appearance/withdrawal, the next-bar delayed-arrow transition and popup delivery from being exercised in cTrader. Deterministic timing tests cover those logic paths separately.
 - Both calculation/fractal modes were loaded, but their numerical and placement parity against Pine was not visually established. Green trend shading and buy arrows were not observed in the sampled history.
 - The original `scalping.rtf` was left unchanged.
+
+## Compact wick spacing follow-up — 14 November, 18:05–18:09 UTC+7
+
+Replaced the price-based marker spacing with screen-coordinate offsets and explicitly centered HH/LH/HL/LL labels. Defaults: triangle anchor 6 pixels beyond the raw wick, arrow anchor 10 pixels, nearest label edge 14 pixels; labels move to 6 pixels when triangles are hidden. Chart events and a 250 ms viewport check maintain positioning. The timer stops and event handlers are detached when the indicator is removed.
+
+Loaded the updated package in cTrader 5.9.162 on the existing single XAUUSD M5 chart. Settings: lengths 34/89/200/600; fast/medium EMA on; slow off; pivot labels and regular fractals on; bar coloring off; arrows on; lookback 3; delayed arrows off; background off; HA calculations on; popup alerts off. Existing line styles and native marker/text sizes were retained.
+
+Observed compact upper/lower fractal placement, centered high/low labels, and historical sell arrows close to the wicks. Inspected multiple horizontal zoom levels and scrolled history; the visible price range changed from roughly 3862.5–3902.5 to 3868–3888 while the gaps remained compact. The indicator log showed a successful load at 11:07:12 UTC and no runtime error. Screenshots of the chart and log are recorded inline in the task conversation.
+
+Manual price-axis drag attempts did not produce a visible scale change in this app session, so independent manual scaling remains unverified. Chart resizing, labels with hidden triangles, and historical buy arrows were not visually exercised in this follow-up. Pure placement tests cover both arrow directions, both wick sides, hidden-triangle label spacing, varied price scales and invalid/uninitialized coordinate conversions. All 20 tests passed, and the build completed with zero warnings/errors. Live signal timing remains outside this rendering-only weekend check.
+
+The final build also keeps cached drawing timestamps synchronized when older history shifts bar indices. Rebuilt, reran all 20 tests and replaced the installed package after that safeguard; its SHA-256 matches the built package: `c261604d92c90e0fc95672d05fb829ac71b6b15976497f2cf21950fd731960c9`.

@@ -104,6 +104,9 @@ namespace cAlgo.Indicators
         private int _backgroundLast = -1;
         private int _backgroundLastTrend = int.MinValue;
         private int _backgroundThickness = -1;
+        private readonly Dictionary<string, WickAnnotation> _annotations = new Dictionary<string, WickAnnotation>();
+        private bool _annotationsReady;
+        private (double Top, double Bottom, double Height, double Width, int First, int Last) _annotationViewport;
 
         protected override void Initialize()
         {
@@ -120,9 +123,30 @@ namespace cAlgo.Indicators
             _secondTop = CreateDataSeries();
             _lastBottom = CreateDataSeries();
             _secondBottom = CreateDataSeries();
-            Chart.ScrollChanged += args => DrawTrendBackground();
-            Chart.SizeChanged += args => DrawTrendBackground();
-            Chart.ZoomChanged += args => DrawTrendBackground();
+            Chart.ScrollChanged += OnChartScrollChanged;
+            Chart.SizeChanged += OnChartSizeChanged;
+            Chart.ZoomChanged += OnChartZoomChanged;
+            Timer.Start(TimeSpan.FromMilliseconds(250));
+        }
+
+        private void OnChartScrollChanged(ChartScrollEventArgs args) { RefreshChart(); }
+        private void OnChartSizeChanged(ChartSizeEventArgs args) { RefreshChart(); }
+        private void OnChartZoomChanged(ChartZoomEventArgs args) { RefreshChart(); }
+
+        private void RefreshChart()
+        {
+            DrawTrendBackground();
+            RefreshAnnotations();
+        }
+
+        protected override void OnTimer() { RefreshAnnotations(); }
+
+        protected override void OnDestroy()
+        {
+            Timer.Stop();
+            Chart.ScrollChanged -= OnChartScrollChanged;
+            Chart.SizeChanged -= OnChartSizeChanged;
+            Chart.ZoomChanged -= OnChartZoomChanged;
         }
 
         public override void Calculate(int index)
@@ -182,6 +206,9 @@ namespace cAlgo.Indicators
 
             if (IsLastBar)
             {
+                bool firstLayout = !_annotationsReady;
+                _annotationsReady = true;
+                RefreshAnnotations(firstLayout);
                 DrawTrendBackground();
                 if (effects.AlertDirection != 0)
                     Notifications.ShowPopup("Scalping PullBack", effects.AlertDirection == 1 ? "BUY" : "SELL", PopupNotificationState.Information);
@@ -206,33 +233,33 @@ namespace cAlgo.Indicators
                 return;
 
             int pivot = ScalpingMath.FractalPivotIndex(index);
-            double spacing = Math.Max(Symbol.PipSize * 2, (Bars.HighPrices[pivot] - Bars.LowPrices[pivot]) * 0.08);
             DrawMarker("top-" + index, ShowFractals && top, ChartIconType.DownTriangle, pivot,
-                Bars.HighPrices[pivot] + spacing, PineRed);
+                Bars.HighPrices[pivot], true, PineRed);
             DrawMarker("bottom-" + index, ShowFractals && bottom, ChartIconType.UpTriangle, pivot,
-                Bars.LowPrices[pivot] - spacing, PineLime);
+                Bars.LowPrices[pivot], false, PineLime);
             DrawLabel("high-label-" + index, ShowHhLl && top,
                 ScalpingMath.ClassifyHigh(topValue, previousTop, secondTop), pivot,
-                Bars.HighPrices[pivot] + 2 * spacing, PineMaroon);
+                Bars.HighPrices[pivot], true, PineMaroon);
             DrawLabel("low-label-" + index, ShowHhLl && bottom,
                 ScalpingMath.ClassifyLow(bottomValue, previousBottom, secondBottom), pivot,
-                Bars.LowPrices[pivot] - 2 * spacing, PineGreen);
+                Bars.LowPrices[pivot], false, PineGreen);
         }
 
-        private void DrawMarker(string name, bool visible, ChartIconType icon, int bar, double price, Color color)
+        private void DrawMarker(string name, bool visible, ChartIconType icon, int bar, double wick, bool above, Color color)
         {
             if (visible)
-                Chart.DrawIcon(name, icon, bar, price, color);
+                SetAnnotation(name, bar, wick, above, WickLayout.TriangleOffset, color, icon);
             else
-                Chart.RemoveObject(name);
+                RemoveAnnotation(name);
         }
 
-        private void DrawLabel(string name, bool visible, string label, int bar, double price, Color color)
+        private void DrawLabel(string name, bool visible, string label, int bar, double wick, bool above, Color color)
         {
             if (visible && label != null)
-                Chart.DrawText(name, "[" + label + "]", bar, price, color);
+                SetAnnotation(name, bar, wick, above, WickLayout.LabelOffset(ShowFractals), color,
+                    default, "[" + label + "]");
             else
-                Chart.RemoveObject(name);
+                RemoveAnnotation(name);
         }
 
         private void DrawArrow(int bar, int direction)
@@ -240,13 +267,90 @@ namespace cAlgo.Indicators
             string name = "recovery-" + bar;
             if (!ShowBuySell || direction == 0)
             {
-                Chart.RemoveObject(name);
+                RemoveAnnotation(name);
                 return;
             }
-            double spacing = Math.Max(Symbol.PipSize * 4, (Bars.HighPrices[bar] - Bars.LowPrices[bar]) * 0.15);
-            Chart.DrawIcon(name, direction == 1 ? ChartIconType.UpArrow : ChartIconType.DownArrow, bar,
-                direction == 1 ? Bars.LowPrices[bar] - spacing : Bars.HighPrices[bar] + spacing,
-                Color.FromArgb(204, direction == 1 ? PineGreen : PineMaroon));
+            SetAnnotation(name, bar, direction == 1 ? Bars.LowPrices[bar] : Bars.HighPrices[bar],
+                direction != 1, WickLayout.ArrowOffset,
+                Color.FromArgb(204, direction == 1 ? PineGreen : PineMaroon),
+                direction == 1 ? ChartIconType.UpArrow : ChartIconType.DownArrow);
+        }
+
+        private void RemoveAnnotation(string name)
+        {
+            _annotations.Remove(name);
+            Chart.RemoveObject(name);
+        }
+
+        private void SetAnnotation(string name, int bar, double wick, bool above, double offset,
+            Color color, ChartIconType icon, string label = null)
+        {
+            if (!_annotations.TryGetValue(name, out WickAnnotation annotation))
+            {
+                annotation = new WickAnnotation { Name = name };
+                _annotations.Add(name, annotation);
+            }
+            annotation.Time = Bars.OpenTimes[bar];
+            // Loading older history can shift bar-index-based names to another timestamp.
+            if (annotation.Icon != null && annotation.Icon.Time != annotation.Time) annotation.Icon.Time = annotation.Time;
+            if (annotation.Text != null && annotation.Text.Time != annotation.Time) annotation.Text.Time = annotation.Time;
+            annotation.Wick = wick;
+            annotation.Above = above;
+            annotation.Offset = offset;
+            annotation.Color = color;
+            annotation.IconType = icon;
+            annotation.Label = label;
+            if (_annotationsReady && bar >= Chart.FirstVisibleBarIndex && bar <= Chart.LastVisibleBarIndex)
+                PositionAnnotation(annotation);
+        }
+
+        private void RefreshAnnotations(bool force = false)
+        {
+            if (!_annotationsReady || Bars.Count == 0 || Chart.Height <= 0)
+                return;
+            var viewport = (Chart.TopY, Chart.BottomY, Chart.Height, Chart.Width,
+                Chart.FirstVisibleBarIndex, Chart.LastVisibleBarIndex);
+            if (!force && viewport.Equals(_annotationViewport))
+                return;
+            int first = Math.Max(0, Chart.FirstVisibleBarIndex);
+            int last = Math.Min(Bars.Count - 1, Chart.LastVisibleBarIndex);
+            if (last < first)
+                return;
+            bool positioned = true;
+            foreach (WickAnnotation annotation in _annotations.Values)
+                if (annotation.Time >= Bars.OpenTimes[first] && annotation.Time <= Bars.OpenTimes[last])
+                    positioned &= PositionAnnotation(annotation);
+            // Retry on the next timer tick if cTrader has not finished laying out the chart.
+            if (positioned) _annotationViewport = viewport;
+        }
+
+        private bool PositionAnnotation(WickAnnotation annotation)
+        {
+            if (!WickLayout.TryPrice(annotation.Wick, annotation.Above, annotation.Offset,
+                Chart.YValueToY, Chart.YToYValue, out double price))
+                return false;
+            if (annotation.Label == null)
+            {
+                if (annotation.Icon == null)
+                    annotation.Icon = Chart.DrawIcon(annotation.Name, annotation.IconType,
+                        annotation.Time, price, annotation.Color);
+                if (annotation.Icon.Y != price) annotation.Icon.Y = price;
+                if (annotation.Icon.IconType != annotation.IconType) annotation.Icon.IconType = annotation.IconType;
+                if (!annotation.Icon.Color.Equals(annotation.Color)) annotation.Icon.Color = annotation.Color;
+            }
+            else
+            {
+                if (annotation.Text == null)
+                {
+                    annotation.Text = Chart.DrawText(annotation.Name, annotation.Label,
+                        annotation.Time, price, annotation.Color);
+                    annotation.Text.HorizontalAlignment = HorizontalAlignment.Center;
+                    annotation.Text.VerticalAlignment = annotation.Above ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+                }
+                if (annotation.Text.Y != price) annotation.Text.Y = price;
+                if (annotation.Text.Text != annotation.Label) annotation.Text.Text = annotation.Label;
+            }
+            return true;
         }
 
         private void DrawTrendBackground()
@@ -279,6 +383,43 @@ namespace cAlgo.Indicators
                 line.ZIndex = -100;
                 _backgroundNames.Add(name);
             }
+        }
+    }
+
+    internal sealed class WickAnnotation
+    {
+        internal string Name;
+        internal DateTime Time;
+        internal double Wick;
+        internal bool Above;
+        internal double Offset;
+        internal Color Color;
+        internal ChartIconType IconType;
+        internal string Label;
+        internal ChartIcon Icon;
+        internal ChartText Text;
+    }
+
+    internal static class WickLayout
+    {
+        internal const double TriangleOffset = 6;
+        internal const double ArrowOffset = 10;
+        internal static double LabelOffset(bool showFractals) { return showFractals ? 14 : 6; }
+
+        internal static bool TryPrice(double wick, bool above, double offset,
+            Func<double, double> priceToY, Func<double, double> yToPrice, out double price)
+        {
+            price = double.NaN;
+            if (!double.IsFinite(wick) || !double.IsFinite(offset) || offset < 0)
+                return false;
+            double y = priceToY(wick);
+            if (!double.IsFinite(y)) return false;
+            double roundTrip = yToPrice(y);
+            if (!double.IsFinite(roundTrip) || Math.Abs(roundTrip - wick) > Math.Max(1, Math.Abs(wick)) * 1e-9)
+                return false;
+            price = yToPrice(y + (above ? -offset : offset));
+            // A chart that is not laid out can return zero for both conversions.
+            return double.IsFinite(price) && (above ? price > wick : price < wick);
         }
     }
 

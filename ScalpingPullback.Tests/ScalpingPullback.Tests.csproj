@@ -13,6 +13,7 @@
     <Compile Include="../ScalpingPullback.algo.cs" Link="ScalpingPullback.algo.cs" />
     <Compile Include="ScalpingSignalTests.cs" />
     <Compile Include="ScalpingTimingTests.cs" />
+    <Compile Include="ScalpingWickLayoutTests.cs" />
     <PackageReference Include="cTrader.Automate" Version="1.0.19" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
