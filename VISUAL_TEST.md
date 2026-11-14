@@ -40,3 +40,7 @@ Observed compact upper/lower fractal placement, centered high/low labels, and hi
 Manual price-axis drag attempts did not produce a visible scale change in this app session, so independent manual scaling remains unverified. Chart resizing, labels with hidden triangles, and historical buy arrows were not visually exercised in this follow-up. Pure placement tests cover both arrow directions, both wick sides, hidden-triangle label spacing, varied price scales and invalid/uninitialized coordinate conversions. All 20 tests passed, and the build completed with zero warnings/errors. Live signal timing remains outside this rendering-only weekend check.
 
 The final build also keeps cached drawing timestamps synchronized when older history shifts bar indices. Rebuilt, reran all 20 tests and replaced the installed package after that safeguard; its SHA-256 matches the built package: `c261604d92c90e0fc95672d05fb829ac71b6b15976497f2cf21950fd731960c9`.
+
+## Smaller markers and labels — 14 November, 20:47 UTC+7
+
+Replaced fixed-size native icons with 8-point filled triangle/arrow text glyphs and set pivot labels to 8 points. Existing colors, centered alignment and wick offsets are retained. Built without warnings/errors, passed all 20 tests, installed the updated package, and visually confirmed smaller triangles, historical sell arrows and centered labels on XAUUSD M5 in cTrader 5.9.162. The screenshot is recorded inline in the task conversation. Glyph appearance on other platforms/fonts has not been checked.

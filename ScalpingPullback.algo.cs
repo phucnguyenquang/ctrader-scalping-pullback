@@ -292,7 +292,6 @@ namespace cAlgo.Indicators
             }
             annotation.Time = Bars.OpenTimes[bar];
             // Loading older history can shift bar-index-based names to another timestamp.
-            if (annotation.Icon != null && annotation.Icon.Time != annotation.Time) annotation.Icon.Time = annotation.Time;
             if (annotation.Text != null && annotation.Text.Time != annotation.Time) annotation.Text.Time = annotation.Time;
             annotation.Wick = wick;
             annotation.Above = above;
@@ -329,27 +328,22 @@ namespace cAlgo.Indicators
             if (!WickLayout.TryPrice(annotation.Wick, annotation.Above, annotation.Offset,
                 Chart.YValueToY, Chart.YToYValue, out double price))
                 return false;
-            if (annotation.Label == null)
+            bool isMarker = annotation.Label == null;
+            string text = annotation.Label ?? (annotation.IconType == ChartIconType.UpTriangle ? "▲" :
+                annotation.IconType == ChartIconType.DownTriangle ? "▼" :
+                annotation.IconType == ChartIconType.UpArrow ? "⬆" : "⬇");
+            if (annotation.Text == null)
             {
-                if (annotation.Icon == null)
-                    annotation.Icon = Chart.DrawIcon(annotation.Name, annotation.IconType,
-                        annotation.Time, price, annotation.Color);
-                if (annotation.Icon.Y != price) annotation.Icon.Y = price;
-                if (annotation.Icon.IconType != annotation.IconType) annotation.Icon.IconType = annotation.IconType;
-                if (!annotation.Icon.Color.Equals(annotation.Color)) annotation.Icon.Color = annotation.Color;
+                annotation.Text = Chart.DrawText(annotation.Name, text,
+                    annotation.Time, price, annotation.Color);
+                annotation.Text.FontSize = 8;
+                annotation.Text.HorizontalAlignment = HorizontalAlignment.Center;
+                annotation.Text.VerticalAlignment = isMarker ? VerticalAlignment.Center :
+                    annotation.Above ? VerticalAlignment.Top : VerticalAlignment.Bottom;
             }
-            else
-            {
-                if (annotation.Text == null)
-                {
-                    annotation.Text = Chart.DrawText(annotation.Name, annotation.Label,
-                        annotation.Time, price, annotation.Color);
-                    annotation.Text.HorizontalAlignment = HorizontalAlignment.Center;
-                    annotation.Text.VerticalAlignment = annotation.Above ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-                }
-                if (annotation.Text.Y != price) annotation.Text.Y = price;
-                if (annotation.Text.Text != annotation.Label) annotation.Text.Text = annotation.Label;
-            }
+            if (annotation.Text.Y != price) annotation.Text.Y = price;
+            if (annotation.Text.Text != text) annotation.Text.Text = text;
+            if (!annotation.Text.Color.Equals(annotation.Color)) annotation.Text.Color = annotation.Color;
             return true;
         }
 
@@ -396,7 +390,6 @@ namespace cAlgo.Indicators
         internal Color Color;
         internal ChartIconType IconType;
         internal string Label;
-        internal ChartIcon Icon;
         internal ChartText Text;
     }
 
