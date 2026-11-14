@@ -1,0 +1,33 @@
+# Scalping PullBack Tool R1.1 for cTrader
+
+`ScalpingPullback.algo.cs` ports the Pine v4 study in `scalping.rtf` as a read-only cTrader overlay indicator. The RTF is the unmodified behavior reference. The indicator does not place orders.
+
+## Build and test
+
+From this directory:
+
+```sh
+dotnet build ScalpingPullback.csproj -p:AlgoPublish=false
+dotnet test ScalpingPullback.Tests/ScalpingPullback.Tests.csproj -p:AlgoPublish=false
+```
+
+The build creates a local DLL and `.algo` under `bin/Debug/net6.0/`. `AlgoPublish=false` prevents installation in the cTrader indicators folder. These commands do not load the indicator on a chart.
+
+## Pine behavior mapped
+
+- PAC high, low and close are EMAs of calculation candles; the ribbon uses close EMAs of length 89, 200 and 600 by default. All six EMAs seed at the first available source value.
+- Heikin Ashi calculation candles are enabled by default. Chart fractals always use raw bar highs and lows. The HA open starts at `(first raw open + first raw close) / 2` for the available history, so results can differ if the two platforms load a different start date.
+- Default fractals use Bill Williams comparisons; `Show Ideal Fractals Only` selects strict five-bar comparisons. A fractal is confirmed on bar `n` and drawn on bar `n-2`. HH/LH/HL/LL require two earlier confirmed pivots.
+- Trend shading is green when fast EMA and PAC low exceed medium EMA, red when fast EMA and PAC high are below medium EMA, and yellow otherwise. Translucent, full-height vertical bands are centered on each visible candle, so the shading does not add price limits to chart autoscaling. Bands refresh on ticks, scroll, resize and zoom; their pixel width approximates one candle slot from the viewport capacity, including when some slots are empty.
+- Plots and chart markers use the Pine v4 palette. PAC boundaries have about 50% opacity, the EMA ribbon and recovery arrows about 80%, and the PAC fill and trend shading about 10%.
+- Buy/sell state changes follow PAC exits with the configured lookback. `Show Alert Arrows Only on Closed Candles` draws the arrow one bar later at the signal bar. Popup alerts use the **undelayed** state transition, are deduplicated per bar and direction, and suppress a signal already active at initial attachment. Popup alerts are an added cTrader delivery option; Pine's `alertcondition` cannot be registered directly with cTrader.
+
+## Deployment and visual verification
+
+Installed locally as `/Users/phucnguyen/cAlgo/Sources/Indicators/ScalpingPullback.algo` and loaded in cTrader 5.9.162 on 14 November 2026. XAUUSD M1 and M5 use defaults; M30 enables the slow EMA, pivot labels, ideal fractals and closed-candle arrows, with HA calculations disabled. See [VISUAL_TEST.md](VISUAL_TEST.md) for observations and limits.
+
+Visual testing found and fixed striped trend shading on the Mac Retina display. The current background uses a 2× thickness factor on macOS and 1× elsewhere. Other display scaling and external non-Retina monitors have not been verified.
+
+## Remaining chart parity checks
+
+Compare against the Pine study using the same symbol, timeframe, parameters and available history. Check signal-by-signal PAC exits, arrows on forming and closed bars, and popup timing when the market reopens. Record broker feed and session differences. The local cTrader visual check does not establish TradingView market-data parity.
