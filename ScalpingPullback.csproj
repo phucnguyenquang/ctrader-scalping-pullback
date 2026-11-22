@@ -8,6 +8,7 @@
     <AlgoPublish>false</AlgoPublish>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Shared/ScalpingMath.cs" />
     <Compile Include="ScalpingPullback.algo.cs" />
     <PackageReference Include="cTrader.Automate" Version="1.0.19" />
   </ItemGroup>

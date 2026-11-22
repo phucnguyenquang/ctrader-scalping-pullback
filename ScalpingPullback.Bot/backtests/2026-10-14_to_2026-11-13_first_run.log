@@ -1,0 +1,270 @@
+14/10/2026 00:00:00.000 | Info | CBot instance [ScalpingPullbackFtmo, XAUUSD, m5] started.
+14/10/2026 00:00:00.000 | Info | Loaded SPF1-Challenge-PartialAndTrail on account 17248923; entries=True, M5=1200, UTC=2026-10-14T00:00:00.0000000Z. One instance only.
+14/10/2026 01:40:00.000 | Info | ARROW 2026-10-14T01:35:00.0000000Z: direction=-1
+14/10/2026 01:40:00.000 | Info | ENTRY ATTEMPT 2026-10-14T01:35:00.0000000Z: direction=-1; units=12; quote=4146.83; stop=4167.01
+14/10/2026 01:40:00.000 | Trade | Executing Market Order to Sell 12 XAUUSD (SL: 20.18, MR: 0.2514069753011941)
+14/10/2026 01:40:00.000 | Trade | → Executing Market Order to Sell 12 XAUUSD (SL: 20.18, MR: 0.2514069753011941) SUCCEEDED, Position PID1
+14/10/2026 01:40:00.000 | Info | OPEN idea 1; direction=-1; units=12; entry=4146.83; structuralStop=4167.01; estimatedRisk=245.18; signal=2026-10-14T01:35:00.0000000Z
+14/10/2026 01:40:00.000 | Trade | Modifying position PID1 (SL: 4167.01, TP: null)
+14/10/2026 01:40:00.000 | Trade | → Modifying position PID1 (SL: 4167.01, TP: null) SUCCEEDED, Position PID1
+14/10/2026 02:59:01.000 | Info | Position metadata/history mismatch; protective closure required.
+14/10/2026 02:59:01.000 | Trade | Closing position PID1 (Volume: 12)
+14/10/2026 02:59:01.000 | Trade | → Closing position PID1 (Volume: 12) FAILED with error "EntityNotFound"
+14/10/2026 02:59:01.000 | Info | ACTION FAILED close-1: EntityNotFound; bounded retry after 10 seconds
+14/10/2026 02:59:01.000 | Info | POSITION CLOSED 1; reason=StopLoss; remaining-position net=-254.94
+14/10/2026 04:15:00.000 | Info | ARROW 2026-10-14T04:10:00.0000000Z: direction=-1
+14/10/2026 04:15:00.000 | Info | SKIP 2026-10-14T04:10:00.0000000Z: latched fault/review/phase lock
+14/10/2026 06:30:00.000 | Info | ARROW 2026-10-14T06:25:00.0000000Z: direction=-1
+14/10/2026 06:30:00.000 | Info | SKIP 2026-10-14T06:25:00.0000000Z: latched fault/review/phase lock
+14/10/2026 08:35:00.000 | Info | ARROW 2026-10-14T08:30:00.0000000Z: direction=-1
+14/10/2026 08:35:00.000 | Info | SKIP 2026-10-14T08:30:00.0000000Z: latched fault/review/phase lock
+14/10/2026 12:35:00.000 | Info | ARROW 2026-10-14T12:30:00.0000000Z: direction=-1
+14/10/2026 12:35:00.000 | Info | SKIP 2026-10-14T12:30:00.0000000Z: latched fault/review/phase lock
+15/10/2026 07:15:00.000 | Info | ARROW 2026-10-15T07:10:00.0000000Z: direction=1
+15/10/2026 07:15:00.000 | Info | SKIP 2026-10-15T07:10:00.0000000Z: latched fault/review/phase lock
+15/10/2026 11:00:00.000 | Info | ARROW 2026-10-15T10:55:00.0000000Z: direction=1
+15/10/2026 11:00:00.000 | Info | SKIP 2026-10-15T10:55:00.0000000Z: latched fault/review/phase lock
+15/10/2026 13:20:00.000 | Info | ARROW 2026-10-15T13:15:00.0000000Z: direction=1
+15/10/2026 13:20:00.000 | Info | SKIP 2026-10-15T13:15:00.0000000Z: latched fault/review/phase lock
+15/10/2026 14:30:00.000 | Info | ARROW 2026-10-15T14:25:00.0000000Z: direction=1
+15/10/2026 14:30:00.000 | Info | SKIP 2026-10-15T14:25:00.0000000Z: latched fault/review/phase lock
+15/10/2026 17:45:00.000 | Info | ARROW 2026-10-15T17:40:00.0000000Z: direction=1
+15/10/2026 17:45:00.000 | Info | SKIP 2026-10-15T17:40:00.0000000Z: latched fault/review/phase lock
+16/10/2026 02:30:00.000 | Info | ARROW 2026-10-16T02:25:00.0000000Z: direction=1
+16/10/2026 02:30:00.000 | Info | SKIP 2026-10-16T02:25:00.0000000Z: latched fault/review/phase lock
+16/10/2026 06:00:00.000 | Info | ARROW 2026-10-16T05:55:00.0000000Z: direction=1
+16/10/2026 06:00:00.000 | Info | SKIP 2026-10-16T05:55:00.0000000Z: latched fault/review/phase lock
+16/10/2026 06:30:00.000 | Info | ARROW 2026-10-16T06:25:00.0000000Z: direction=1
+16/10/2026 06:30:00.000 | Info | SKIP 2026-10-16T06:25:00.0000000Z: latched fault/review/phase lock
+16/10/2026 08:30:00.000 | Info | ARROW 2026-10-16T08:25:00.0000000Z: direction=1
+16/10/2026 08:30:00.000 | Info | SKIP 2026-10-16T08:25:00.0000000Z: latched fault/review/phase lock
+19/10/2026 04:40:00.000 | Info | ARROW 2026-10-19T04:35:00.0000000Z: direction=1
+19/10/2026 04:40:00.000 | Info | SKIP 2026-10-19T04:35:00.0000000Z: latched fault/review/phase lock
+19/10/2026 05:45:00.000 | Info | ARROW 2026-10-19T05:40:00.0000000Z: direction=1
+19/10/2026 05:45:00.000 | Info | SKIP 2026-10-19T05:40:00.0000000Z: latched fault/review/phase lock
+19/10/2026 07:00:00.000 | Info | ARROW 2026-10-19T06:55:00.0000000Z: direction=1
+19/10/2026 07:00:00.000 | Info | SKIP 2026-10-19T06:55:00.0000000Z: latched fault/review/phase lock
+20/10/2026 00:20:00.000 | Info | ARROW 2026-10-20T00:15:00.0000000Z: direction=-1
+20/10/2026 00:20:00.000 | Info | SKIP 2026-10-20T00:15:00.0000000Z: latched fault/review/phase lock
+20/10/2026 05:15:00.000 | Info | ARROW 2026-10-20T05:10:00.0000000Z: direction=-1
+20/10/2026 05:15:00.000 | Info | SKIP 2026-10-20T05:10:00.0000000Z: latched fault/review/phase lock
+20/10/2026 07:15:00.000 | Info | ARROW 2026-10-20T07:10:00.0000000Z: direction=-1
+20/10/2026 07:15:00.000 | Info | SKIP 2026-10-20T07:10:00.0000000Z: latched fault/review/phase lock
+20/10/2026 07:35:00.000 | Info | ARROW 2026-10-20T07:30:00.0000000Z: direction=-1
+20/10/2026 07:35:00.000 | Info | SKIP 2026-10-20T07:30:00.0000000Z: latched fault/review/phase lock
+20/10/2026 09:30:00.000 | Info | ARROW 2026-10-20T09:25:00.0000000Z: direction=-1
+20/10/2026 09:30:00.000 | Info | SKIP 2026-10-20T09:25:00.0000000Z: latched fault/review/phase lock
+20/10/2026 12:10:00.000 | Info | ARROW 2026-10-20T12:05:00.0000000Z: direction=-1
+20/10/2026 12:10:00.000 | Info | SKIP 2026-10-20T12:05:00.0000000Z: latched fault/review/phase lock
+20/10/2026 12:40:00.000 | Info | ARROW 2026-10-20T12:35:00.0000000Z: direction=-1
+20/10/2026 12:40:00.000 | Info | SKIP 2026-10-20T12:35:00.0000000Z: latched fault/review/phase lock
+20/10/2026 22:50:00.000 | Info | ARROW 2026-10-20T22:45:00.0000000Z: direction=-1
+20/10/2026 22:50:00.000 | Info | SKIP 2026-10-20T22:45:00.0000000Z: latched fault/review/phase lock
+21/10/2026 01:05:00.000 | Info | ARROW 2026-10-21T01:00:00.0000000Z: direction=-1
+21/10/2026 01:05:00.000 | Info | SKIP 2026-10-21T01:00:00.0000000Z: latched fault/review/phase lock
+21/10/2026 13:05:00.000 | Info | ARROW 2026-10-21T13:00:00.0000000Z: direction=1
+21/10/2026 13:05:00.000 | Info | SKIP 2026-10-21T13:00:00.0000000Z: latched fault/review/phase lock
+21/10/2026 15:30:00.000 | Info | ARROW 2026-10-21T15:25:00.0000000Z: direction=1
+21/10/2026 15:30:00.000 | Info | SKIP 2026-10-21T15:25:00.0000000Z: latched fault/review/phase lock
+21/10/2026 16:45:00.000 | Info | ARROW 2026-10-21T16:40:00.0000000Z: direction=1
+21/10/2026 16:45:00.000 | Info | SKIP 2026-10-21T16:40:00.0000000Z: latched fault/review/phase lock
+21/10/2026 17:40:00.000 | Info | ARROW 2026-10-21T17:35:00.0000000Z: direction=1
+21/10/2026 17:40:00.000 | Info | SKIP 2026-10-21T17:35:00.0000000Z: latched fault/review/phase lock
+22/10/2026 02:55:00.000 | Info | ARROW 2026-10-22T02:50:00.0000000Z: direction=-1
+22/10/2026 02:55:00.000 | Info | SKIP 2026-10-22T02:50:00.0000000Z: latched fault/review/phase lock
+22/10/2026 07:40:00.000 | Info | ARROW 2026-10-22T07:35:00.0000000Z: direction=-1
+22/10/2026 07:40:00.000 | Info | SKIP 2026-10-22T07:35:00.0000000Z: latched fault/review/phase lock
+22/10/2026 09:00:00.000 | Info | ARROW 2026-10-22T08:55:00.0000000Z: direction=-1
+22/10/2026 09:00:00.000 | Info | SKIP 2026-10-22T08:55:00.0000000Z: latched fault/review/phase lock
+22/10/2026 10:55:00.000 | Info | ARROW 2026-10-22T10:50:00.0000000Z: direction=-1
+22/10/2026 10:55:00.000 | Info | SKIP 2026-10-22T10:50:00.0000000Z: latched fault/review/phase lock
+22/10/2026 23:05:00.000 | Info | ARROW 2026-10-22T23:00:00.0000000Z: direction=-1
+22/10/2026 23:05:00.000 | Info | SKIP 2026-10-22T23:00:00.0000000Z: latched fault/review/phase lock
+23/10/2026 01:10:00.000 | Info | ARROW 2026-10-23T01:05:00.0000000Z: direction=-1
+23/10/2026 01:10:00.000 | Info | SKIP 2026-10-23T01:05:00.0000000Z: latched fault/review/phase lock
+23/10/2026 04:05:00.000 | Info | ARROW 2026-10-23T04:00:00.0000000Z: direction=-1
+23/10/2026 04:05:00.000 | Info | SKIP 2026-10-23T04:00:00.0000000Z: latched fault/review/phase lock
+23/10/2026 08:00:00.000 | Info | ARROW 2026-10-23T07:55:00.0000000Z: direction=-1
+23/10/2026 08:00:00.000 | Info | SKIP 2026-10-23T07:55:00.0000000Z: latched fault/review/phase lock
+23/10/2026 18:45:00.000 | Info | ARROW 2026-10-23T18:40:00.0000000Z: direction=-1
+23/10/2026 18:45:00.000 | Info | SKIP 2026-10-23T18:40:00.0000000Z: latched fault/review/phase lock
+23/10/2026 20:15:00.000 | Info | ARROW 2026-10-23T20:10:00.0000000Z: direction=-1
+23/10/2026 20:15:00.000 | Info | SKIP 2026-10-23T20:10:00.0000000Z: latched fault/review/phase lock
+25/10/2026 22:15:00.000 | Info | ARROW 2026-10-25T22:10:00.0000000Z: direction=-1
+25/10/2026 22:15:00.000 | Info | SKIP 2026-10-25T22:10:00.0000000Z: latched fault/review/phase lock
+25/10/2026 23:50:00.000 | Info | ARROW 2026-10-25T23:45:00.0000000Z: direction=-1
+25/10/2026 23:50:00.000 | Info | SKIP 2026-10-25T23:45:00.0000000Z: latched fault/review/phase lock
+26/10/2026 01:35:00.000 | Info | ARROW 2026-10-26T01:30:00.0000000Z: direction=-1
+26/10/2026 01:35:00.000 | Info | SKIP 2026-10-26T01:30:00.0000000Z: latched fault/review/phase lock
+27/10/2026 10:20:00.000 | Info | ARROW 2026-10-27T10:15:00.0000000Z: direction=-1
+27/10/2026 10:20:00.000 | Info | SKIP 2026-10-27T10:15:00.0000000Z: latched fault/review/phase lock
+27/10/2026 19:10:00.000 | Info | ARROW 2026-10-27T19:05:00.0000000Z: direction=1
+27/10/2026 19:10:00.000 | Info | SKIP 2026-10-27T19:05:00.0000000Z: latched fault/review/phase lock
+27/10/2026 22:10:00.000 | Info | ARROW 2026-10-27T22:05:00.0000000Z: direction=1
+27/10/2026 22:10:00.000 | Info | SKIP 2026-10-27T22:05:00.0000000Z: latched fault/review/phase lock
+27/10/2026 23:55:00.000 | Info | ARROW 2026-10-27T23:50:00.0000000Z: direction=1
+27/10/2026 23:55:00.000 | Info | SKIP 2026-10-27T23:50:00.0000000Z: latched fault/review/phase lock
+28/10/2026 12:15:00.000 | Info | ARROW 2026-10-28T12:10:00.0000000Z: direction=1
+28/10/2026 12:15:00.000 | Info | SKIP 2026-10-28T12:10:00.0000000Z: latched fault/review/phase lock
+29/10/2026 05:45:00.000 | Info | ARROW 2026-10-29T05:40:00.0000000Z: direction=-1
+29/10/2026 05:45:00.000 | Info | SKIP 2026-10-29T05:40:00.0000000Z: latched fault/review/phase lock
+29/10/2026 07:25:00.000 | Info | ARROW 2026-10-29T07:20:00.0000000Z: direction=-1
+29/10/2026 07:25:00.000 | Info | SKIP 2026-10-29T07:20:00.0000000Z: latched fault/review/phase lock
+29/10/2026 09:25:00.000 | Info | ARROW 2026-10-29T09:20:00.0000000Z: direction=-1
+29/10/2026 09:25:00.000 | Info | SKIP 2026-10-29T09:20:00.0000000Z: latched fault/review/phase lock
+29/10/2026 10:45:00.000 | Info | ARROW 2026-10-29T10:40:00.0000000Z: direction=-1
+29/10/2026 10:45:00.000 | Info | SKIP 2026-10-29T10:40:00.0000000Z: latched fault/review/phase lock
+29/10/2026 11:45:00.000 | Info | ARROW 2026-10-29T11:40:00.0000000Z: direction=-1
+29/10/2026 11:45:00.000 | Info | SKIP 2026-10-29T11:40:00.0000000Z: latched fault/review/phase lock
+29/10/2026 12:30:00.000 | Info | ARROW 2026-10-29T12:25:00.0000000Z: direction=-1
+29/10/2026 12:30:00.000 | Info | SKIP 2026-10-29T12:25:00.0000000Z: latched fault/review/phase lock
+29/10/2026 12:50:00.000 | Info | ARROW 2026-10-29T12:45:00.0000000Z: direction=-1
+29/10/2026 12:50:00.000 | Info | SKIP 2026-10-29T12:45:00.0000000Z: latched fault/review/phase lock
+29/10/2026 14:00:00.000 | Info | ARROW 2026-10-29T13:55:00.0000000Z: direction=-1
+29/10/2026 14:00:00.000 | Info | SKIP 2026-10-29T13:55:00.0000000Z: latched fault/review/phase lock
+29/10/2026 17:40:00.000 | Info | ARROW 2026-10-29T17:35:00.0000000Z: direction=-1
+29/10/2026 17:40:00.000 | Info | SKIP 2026-10-29T17:35:00.0000000Z: latched fault/review/phase lock
+29/10/2026 22:30:00.000 | Info | ARROW 2026-10-29T22:25:00.0000000Z: direction=-1
+29/10/2026 22:30:00.000 | Info | SKIP 2026-10-29T22:25:00.0000000Z: latched fault/review/phase lock
+29/10/2026 23:10:00.000 | Info | ARROW 2026-10-29T23:05:00.0000000Z: direction=-1
+29/10/2026 23:10:00.000 | Info | SKIP 2026-10-29T23:05:00.0000000Z: latched fault/review/phase lock
+30/10/2026 01:00:00.000 | Info | ARROW 2026-10-30T00:55:00.0000000Z: direction=-1
+30/10/2026 01:00:00.000 | Info | SKIP 2026-10-30T00:55:00.0000000Z: latched fault/review/phase lock
+30/10/2026 02:35:00.000 | Info | ARROW 2026-10-30T02:30:00.0000000Z: direction=-1
+30/10/2026 02:35:00.000 | Info | SKIP 2026-10-30T02:30:00.0000000Z: latched fault/review/phase lock
+30/10/2026 06:00:00.000 | Info | ARROW 2026-10-30T05:55:00.0000000Z: direction=-1
+30/10/2026 06:00:00.000 | Info | SKIP 2026-10-30T05:55:00.0000000Z: latched fault/review/phase lock
+30/10/2026 10:15:00.000 | Info | ARROW 2026-10-30T10:10:00.0000000Z: direction=-1
+30/10/2026 10:15:00.000 | Info | SKIP 2026-10-30T10:10:00.0000000Z: latched fault/review/phase lock
+30/10/2026 20:25:00.000 | Info | ARROW 2026-10-30T20:20:00.0000000Z: direction=-1
+30/10/2026 20:25:00.000 | Info | SKIP 2026-10-30T20:20:00.0000000Z: latched fault/review/phase lock
+02/11/2026 02:55:00.000 | Info | ARROW 2026-11-02T02:50:00.0000000Z: direction=-1
+02/11/2026 02:55:00.000 | Info | SKIP 2026-11-02T02:50:00.0000000Z: latched fault/review/phase lock
+02/11/2026 03:25:00.000 | Info | ARROW 2026-11-02T03:20:00.0000000Z: direction=-1
+02/11/2026 03:25:00.000 | Info | SKIP 2026-11-02T03:20:00.0000000Z: latched fault/review/phase lock
+02/11/2026 04:45:00.000 | Info | ARROW 2026-11-02T04:40:00.0000000Z: direction=-1
+02/11/2026 04:45:00.000 | Info | SKIP 2026-11-02T04:40:00.0000000Z: latched fault/review/phase lock
+02/11/2026 06:45:00.000 | Info | ARROW 2026-11-02T06:40:00.0000000Z: direction=-1
+02/11/2026 06:45:00.000 | Info | SKIP 2026-11-02T06:40:00.0000000Z: latched fault/review/phase lock
+02/11/2026 09:00:00.000 | Info | ARROW 2026-11-02T08:55:00.0000000Z: direction=-1
+02/11/2026 09:00:00.000 | Info | SKIP 2026-11-02T08:55:00.0000000Z: latched fault/review/phase lock
+02/11/2026 18:10:00.000 | Info | ARROW 2026-11-02T18:05:00.0000000Z: direction=1
+02/11/2026 18:10:00.000 | Info | SKIP 2026-11-02T18:05:00.0000000Z: latched fault/review/phase lock
+03/11/2026 01:20:00.000 | Info | ARROW 2026-11-03T01:15:00.0000000Z: direction=1
+03/11/2026 01:20:00.000 | Info | SKIP 2026-11-03T01:15:00.0000000Z: latched fault/review/phase lock
+03/11/2026 10:25:00.000 | Info | ARROW 2026-11-03T10:20:00.0000000Z: direction=-1
+03/11/2026 10:25:00.000 | Info | SKIP 2026-11-03T10:20:00.0000000Z: latched fault/review/phase lock
+03/11/2026 11:35:00.000 | Info | ARROW 2026-11-03T11:30:00.0000000Z: direction=-1
+03/11/2026 11:35:00.000 | Info | SKIP 2026-11-03T11:30:00.0000000Z: latched fault/review/phase lock
+03/11/2026 12:05:00.000 | Info | ARROW 2026-11-03T12:00:00.0000000Z: direction=-1
+03/11/2026 12:05:00.000 | Info | SKIP 2026-11-03T12:00:00.0000000Z: latched fault/review/phase lock
+04/11/2026 04:10:00.000 | Info | ARROW 2026-11-04T04:05:00.0000000Z: direction=1
+04/11/2026 04:10:00.000 | Info | SKIP 2026-11-04T04:05:00.0000000Z: latched fault/review/phase lock
+04/11/2026 04:50:00.000 | Info | ARROW 2026-11-04T04:45:00.0000000Z: direction=1
+04/11/2026 04:50:00.000 | Info | SKIP 2026-11-04T04:45:00.0000000Z: latched fault/review/phase lock
+04/11/2026 12:30:00.000 | Info | ARROW 2026-11-04T12:25:00.0000000Z: direction=1
+04/11/2026 12:30:00.000 | Info | SKIP 2026-11-04T12:25:00.0000000Z: latched fault/review/phase lock
+04/11/2026 13:45:00.000 | Info | ARROW 2026-11-04T13:40:00.0000000Z: direction=1
+04/11/2026 13:45:00.000 | Info | SKIP 2026-11-04T13:40:00.0000000Z: latched fault/review/phase lock
+04/11/2026 14:40:00.000 | Info | ARROW 2026-11-04T14:35:00.0000000Z: direction=1
+04/11/2026 14:40:00.000 | Info | SKIP 2026-11-04T14:35:00.0000000Z: latched fault/review/phase lock
+04/11/2026 15:55:00.000 | Info | ARROW 2026-11-04T15:50:00.0000000Z: direction=1
+04/11/2026 15:55:00.000 | Info | SKIP 2026-11-04T15:50:00.0000000Z: latched fault/review/phase lock
+04/11/2026 16:35:00.000 | Info | ARROW 2026-11-04T16:30:00.0000000Z: direction=1
+04/11/2026 16:35:00.000 | Info | SKIP 2026-11-04T16:30:00.0000000Z: latched fault/review/phase lock
+04/11/2026 20:10:00.000 | Info | ARROW 2026-11-04T20:05:00.0000000Z: direction=1
+04/11/2026 20:10:00.000 | Info | SKIP 2026-11-04T20:05:00.0000000Z: latched fault/review/phase lock
+04/11/2026 21:05:00.000 | Info | ARROW 2026-11-04T21:00:00.0000000Z: direction=1
+04/11/2026 21:05:00.000 | Info | SKIP 2026-11-04T21:00:00.0000000Z: latched fault/review/phase lock
+05/11/2026 08:15:00.000 | Info | ARROW 2026-11-05T08:10:00.0000000Z: direction=1
+05/11/2026 08:15:00.000 | Info | SKIP 2026-11-05T08:10:00.0000000Z: latched fault/review/phase lock
+05/11/2026 10:45:00.000 | Info | ARROW 2026-11-05T10:40:00.0000000Z: direction=1
+05/11/2026 10:45:00.000 | Info | SKIP 2026-11-05T10:40:00.0000000Z: latched fault/review/phase lock
+05/11/2026 13:55:00.000 | Info | ARROW 2026-11-05T13:50:00.0000000Z: direction=1
+05/11/2026 13:55:00.000 | Info | SKIP 2026-11-05T13:50:00.0000000Z: latched fault/review/phase lock
+05/11/2026 14:35:00.000 | Info | ARROW 2026-11-05T14:30:00.0000000Z: direction=1
+05/11/2026 14:35:00.000 | Info | SKIP 2026-11-05T14:30:00.0000000Z: latched fault/review/phase lock
+06/11/2026 01:05:00.000 | Info | ARROW 2026-11-06T01:00:00.0000000Z: direction=-1
+06/11/2026 01:05:00.000 | Info | SKIP 2026-11-06T01:00:00.0000000Z: latched fault/review/phase lock
+06/11/2026 06:20:00.000 | Info | ARROW 2026-11-06T06:15:00.0000000Z: direction=-1
+06/11/2026 06:20:00.000 | Info | SKIP 2026-11-06T06:15:00.0000000Z: latched fault/review/phase lock
+06/11/2026 07:35:00.000 | Info | ARROW 2026-11-06T07:30:00.0000000Z: direction=-1
+06/11/2026 07:35:00.000 | Info | SKIP 2026-11-06T07:30:00.0000000Z: latched fault/review/phase lock
+06/11/2026 11:00:00.000 | Info | ARROW 2026-11-06T10:55:00.0000000Z: direction=-1
+06/11/2026 11:00:00.000 | Info | SKIP 2026-11-06T10:55:00.0000000Z: latched fault/review/phase lock
+06/11/2026 12:00:00.000 | Info | ARROW 2026-11-06T11:55:00.0000000Z: direction=-1
+06/11/2026 12:00:00.000 | Info | SKIP 2026-11-06T11:55:00.0000000Z: latched fault/review/phase lock
+06/11/2026 12:50:00.000 | Info | ARROW 2026-11-06T12:45:00.0000000Z: direction=-1
+06/11/2026 12:50:00.000 | Info | SKIP 2026-11-06T12:45:00.0000000Z: latched fault/review/phase lock
+09/11/2026 11:15:00.000 | Info | ARROW 2026-11-09T11:10:00.0000000Z: direction=1
+09/11/2026 11:15:00.000 | Info | SKIP 2026-11-09T11:10:00.0000000Z: latched fault/review/phase lock
+09/11/2026 16:05:00.000 | Info | ARROW 2026-11-09T16:00:00.0000000Z: direction=1
+09/11/2026 16:05:00.000 | Info | SKIP 2026-11-09T16:00:00.0000000Z: latched fault/review/phase lock
+10/11/2026 01:30:00.000 | Info | ARROW 2026-11-10T01:25:00.0000000Z: direction=1
+10/11/2026 01:30:00.000 | Info | SKIP 2026-11-10T01:25:00.0000000Z: latched fault/review/phase lock
+10/11/2026 21:35:00.000 | Info | ARROW 2026-11-10T21:30:00.0000000Z: direction=-1
+10/11/2026 21:35:00.000 | Info | SKIP 2026-11-10T21:30:00.0000000Z: latched fault/review/phase lock
+11/11/2026 01:00:00.000 | Info | ARROW 2026-11-11T00:55:00.0000000Z: direction=-1
+11/11/2026 01:00:00.000 | Info | SKIP 2026-11-11T00:55:00.0000000Z: latched fault/review/phase lock
+11/11/2026 23:15:00.000 | Info | ARROW 2026-11-11T23:10:00.0000000Z: direction=-1
+11/11/2026 23:15:00.000 | Info | SKIP 2026-11-11T23:10:00.0000000Z: latched fault/review/phase lock
+12/11/2026 01:55:00.000 | Info | ARROW 2026-11-12T01:50:00.0000000Z: direction=-1
+12/11/2026 01:55:00.000 | Info | SKIP 2026-11-12T01:50:00.0000000Z: latched fault/review/phase lock
+12/11/2026 02:40:00.000 | Info | ARROW 2026-11-12T02:35:00.0000000Z: direction=-1
+12/11/2026 02:40:00.000 | Info | SKIP 2026-11-12T02:35:00.0000000Z: latched fault/review/phase lock
+12/11/2026 04:10:00.000 | Info | ARROW 2026-11-12T04:05:00.0000000Z: direction=-1
+12/11/2026 04:10:00.000 | Info | SKIP 2026-11-12T04:05:00.0000000Z: latched fault/review/phase lock
+12/11/2026 06:35:00.000 | Info | ARROW 2026-11-12T06:30:00.0000000Z: direction=-1
+12/11/2026 06:35:00.000 | Info | SKIP 2026-11-12T06:30:00.0000000Z: latched fault/review/phase lock
+12/11/2026 17:10:00.000 | Info | ARROW 2026-11-12T17:05:00.0000000Z: direction=-1
+12/11/2026 17:10:00.000 | Info | SKIP 2026-11-12T17:05:00.0000000Z: latched fault/review/phase lock
+13/11/2026 08:05:00.000 | Info | ARROW 2026-11-13T08:00:00.0000000Z: direction=-1
+13/11/2026 08:05:00.000 | Info | SKIP 2026-11-13T08:00:00.0000000Z: latched fault/review/phase lock
+13/11/2026 09:30:00.000 | Info | ARROW 2026-11-13T09:25:00.0000000Z: direction=-1
+13/11/2026 09:30:00.000 | Info | SKIP 2026-11-13T09:25:00.0000000Z: latched fault/review/phase lock
+13/11/2026 12:40:00.000 | Info | ARROW 2026-11-13T12:35:00.0000000Z: direction=-1
+13/11/2026 12:40:00.000 | Info | SKIP 2026-11-13T12:35:00.0000000Z: latched fault/review/phase lock
+13/11/2026 13:50:00.000 | Info | ARROW 2026-11-13T13:45:00.0000000Z: direction=-1
+13/11/2026 13:50:00.000 | Info | SKIP 2026-11-13T13:45:00.0000000Z: latched fault/review/phase lock
+13/11/2026 15:10:00.000 | Info | ARROW 2026-11-13T15:05:00.0000000Z: direction=-1
+13/11/2026 15:10:00.000 | Info | SKIP 2026-11-13T15:05:00.0000000Z: latched fault/review/phase lock
+13/11/2026 16:55:00.000 | Info | ARROW 2026-11-13T16:50:00.0000000Z: direction=-1
+13/11/2026 16:55:00.000 | Info | SKIP 2026-11-13T16:50:00.0000000Z: latched fault/review/phase lock
+13/11/2026 18:45:00.000 | Info | ARROW 2026-11-13T18:40:00.0000000Z: direction=-1
+13/11/2026 18:45:00.000 | Info | SKIP 2026-11-13T18:40:00.0000000Z: latched fault/review/phase lock
+13/11/2026 21:10:00.000 | Info | ARROW 2026-11-13T21:05:00.0000000Z: direction=-1
+13/11/2026 21:10:00.000 | Info | SKIP 2026-11-13T21:05:00.0000000Z: latched fault/review/phase lock
+13/11/2026 21:49:00.000 | Info | FTMO_STATS,{"ExitModel":"PartialAndTrail","Phase":"Challenge","StartedUtc":"2026-10-14T00:00:00Z","EndedUtc":"2026-11-13T21:49:00Z","MaxDrawdown":260.27999999999884,"FtmoBreachSeen":false,"Samples":2708075,"OpenPositions":0,"StartingOpenPositions":0,"StartingBalance":100000,"EndingBalance":99745.06,"RunAccount":17248923,"Fault":true,"InitialCapital":100000,"CommissionPerLot":0,"SlipAtr":0.05}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-13T22:00:00Z","FirstEquity":100000,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":100005.34,"MaxDrawdown":260.27999999999884,"DayStartBalance":100000,"FtmoBreachSeen":false,"Samples":80698}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-14T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-15T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-16T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-17T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-18T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-19T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-20T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-21T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-22T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-23T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-24T22:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":90066}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-25T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-26T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-27T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-28T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-29T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":87972}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-30T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-10-31T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-01T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-02T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-03T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-04T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-05T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-06T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-07T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":86400}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-08T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-09T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-10T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-11T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":88038}
+13/11/2026 21:49:00.000 | Info | FTMO_DAY,{"DayUtc":"2026-11-12T23:00:00Z","FirstEquity":99745.06,"LastEquity":99745.06,"MinEquity":99745.06,"MaxEquity":99745.06,"MaxDrawdown":0,"DayStartBalance":99745.06,"FtmoBreachSeen":false,"Samples":83779}
+13/11/2026 21:49:00.000 | Info | FTMO_DEAL,{"DealId":2,"PositionId":1,"EntryUtc":"2026-10-14T01:40:00Z","CloseUtc":"2026-10-14T02:56:00Z","Net":-254.94,"Volume":12}
+13/11/2026 21:49:00.000 | Info | CBot instance [ScalpingPullbackFtmo, XAUUSD, m5] stopped.

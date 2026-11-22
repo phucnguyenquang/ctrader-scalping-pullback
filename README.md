@@ -32,3 +32,7 @@ Visual testing found and fixed striped trend shading on the Mac Retina display. 
 ## Remaining chart parity checks
 
 Compare against the Pine study using the same symbol, timeframe, parameters and available history. Check signal-by-signal PAC exits, arrows on forming and closed bars, and popup timing when the market reopens. Record broker feed and session differences. The local cTrader visual check does not establish TradingView market-data parity.
+
+## FTMO cBot
+
+The separate automated project is documented in [ScalpingPullback.Bot/README.md](ScalpingPullback.Bot/README.md). It shares calculation helpers with this indicator and adds closed-M5-arrow entries, structural stops, partial/trailing exits and account risk controls. The cBot is built locally with automatic publication disabled and installed for local backtesting; it has not been Cloud-loaded or performance-validated.
