@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ScalpingMath.cs" Link="ScalpingMath.cs" />
+    <Compile Include="StrategyModels.cs" />
+    <Compile Include="StrategyConfig.cs" />
+    <Compile Include="IndicatorTracker.cs" />
+    <Compile Include="FtmoRiskManager.cs" />
+    <Compile Include="PullbackFtmoStrategy.cs" />
+  </ItemGroup>
+</Project>

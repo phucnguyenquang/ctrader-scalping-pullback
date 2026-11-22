@@ -8,6 +8,7 @@ From this directory:
 
 ```sh
 dotnet build ScalpingPullback.csproj -p:AlgoPublish=false
+dotnet build ScalpingPullback.Strategy/ScalpingPullback.Strategy.csproj
 dotnet test ScalpingPullback.Tests/ScalpingPullback.Tests.csproj -p:AlgoPublish=false
 ```
 
@@ -33,6 +34,7 @@ Visual testing found and fixed striped trend shading on the Mac Retina display. 
 
 Compare against the Pine study using the same symbol, timeframe, parameters and available history. Check signal-by-signal PAC exits, arrows on forming and closed bars, and popup timing when the market reopens. Record broker feed and session differences. The local cTrader visual check does not establish TradingView market-data parity.
 
-## FTMO cBot
+## FTMO Strategy & cBot Roadmap
 
-The separate automated project is documented in [ScalpingPullback.Bot/README.md](ScalpingPullback.Bot/README.md). It shares calculation helpers with this indicator and adds closed-M5-arrow entries, structural stops, partial/trailing exits and account risk controls. The cBot is built locally with automatic publication disabled and installed for local backtesting; it has not been Cloud-loaded or performance-validated.
+- **Active FTMO Strategy (Phase 1 Complete):** [STRATEGY.md](STRATEGY.md) and [ScalpingPullback.Strategy/](ScalpingPullback.Strategy/) implement a standalone `XAUUSD M5` (with `M15`/`H1` confluence) strategy in `cAlgo.Strategies` tailored to pass the FTMO 2-Step Challenge inside the `09:00–17:00 ICT` (`02:00–10:00 UTC`) window. Track progress and next steps in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+- **Legacy cBot (Superseded):** The earlier prototype in [ScalpingPullback.Bot/README.md](ScalpingPullback.Bot/README.md) is kept only for historical reference and is ignored for the new FTMO cBot build.

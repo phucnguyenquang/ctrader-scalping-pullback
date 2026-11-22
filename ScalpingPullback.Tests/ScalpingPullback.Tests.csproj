@@ -19,6 +19,8 @@
     <Compile Include="ScalpingSignalTests.cs" />
     <Compile Include="ScalpingTimingTests.cs" />
     <Compile Include="ScalpingWickLayoutTests.cs" />
+    <Compile Include="StrategyTests.cs" />
+    <ProjectReference Include="../ScalpingPullback.Strategy/ScalpingPullback.Strategy.csproj" />
     <PackageReference Include="cTrader.Automate" Version="1.0.19" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />

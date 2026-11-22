@@ -1,0 +1,51 @@
+# Project Status & Roadmap
+
+**Goal:** Build and validate a strategy derived from **Scalping PullBack Tool R1.1** and apply it to a new FTMO-compliant cTrader cBot designed to pass the **FTMO 2-Step Challenge**.
+
+---
+
+## Phase Roadmap
+
+| Phase | Scope | Status | Verification |
+| :--- | :--- | :--- | :--- |
+| **Phase 0: Indicator Port** | `ScalpingPullback.algo.cs` + `Shared/ScalpingMath.cs` | **Complete** | Builds (`0` warnings/errors), 55 indicator/timing/layout/legacy-bot tests pass; loaded visually in cTrader 5.9.162 ([VISUAL_TEST.md](VISUAL_TEST.md)) |
+| **Phase 1: Standalone Strategy** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | Builds (`0` warnings/errors), 8 new `StrategyTests` added (**63/63 total tests passing**) |
+| **Phase 2: New FTMO cBot** | Fresh cTrader cBot wrapping `cAlgo.Strategies` (ignoring legacy `ScalpingPullback.Bot/`) | **Next** | Not started |
+| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests across multiple market regimes | **Planned** | Not started |
+
+---
+
+## Locked Strategy Decisions (Phase 1)
+
+- **Legacy cBot Status:** `ScalpingPullback.Bot/` is ignored/superseded for the new FTMO effort.
+- **Instrument & Timeframes:** `XAUUSD` on `M5` primary execution, filtered by `M15` strict trend (`RequireM15Trend = true`) and `H1` `FastMediumBias` (`FastEma(89)` vs `MediumEma(200)`, configurable to `StrictTrend` or `Off`).
+- **Calculation Mode:** Heikin Ashi candles (`UseHaCandles = true`) for PAC(34), EMAs (89/200/600), and recovery arrows; Bill Williams fractals use **raw** highs/lows with a `MaxFractalAgeBars = 20` freshness check.
+- **Session & News Protection:**
+  - Entry window: **09:00–17:00 Vietnam Time (ICT, UTC+7)** = `02:00–10:00 UTC`.
+  - Pre-US-news flatten: **19:00 ICT** = `12:00 UTC` (`ForceFlattenUtc`), closing any remaining open trade before US macro releases.
+- **FTMO 2-Step Risk Guardrails:**
+  - Base risk per trade: **`0.50%`** of `min(initialBalance, currentBalance, currentEquity)`.
+  - Drawdown risk throttle: halve to **`0.25%`** when overall drawdown reaches `-3.0%`.
+  - Daily loss guards (Prague `Europe/Prague` midnight reset): `-2.50%` entry block, `-3.50%` emergency flatten (buffers inside FTMO `-5.0%`).
+  - Overall loss guard: `-6.50%` hard trading halt (buffers inside FTMO `-10.0%`).
+  - Daily protection: `+2.00%` daily profit lock, max `4` trades/day, pause day after `2` consecutive losses.
+  - Challenge targets: Step 1 (`+10.1%` w/ buffer), Step 2 (`+5.1%` w/ buffer), and distinct Prague `TradingDaysCount` tracking for the 4-day minimum requirement.
+- **Exits & Volume Safety:** Structural SL clamped to `[1.0, 2.5] * ATR(14)`, 50% partial close at `+1.5R` + BE (`+0.05R`), monotonic PAC opposite-band trailing, TP2 at `+3.0R` (checked prior to TP1 on spikes), opposite-trend exit, and `CalculatePartialCloseVolume` safeguard for unsplittable minimum lots.
+
+---
+
+## Upcoming Checklists
+
+### Phase 2: New FTMO cBot
+- [ ] Create a new cBot project (separate from `ScalpingPullback.Bot/`) referencing `ScalpingPullback.Strategy`.
+- [ ] Feed closed `M5`, `M15`, and `H1` bars from `MarketData.GetBars` into `IndicatorTracker` instances.
+- [ ] Execute `PullbackFtmoStrategy.EvaluateClosedBar` on closed `M5` bars inside `02:00–10:00 UTC`.
+- [ ] Execute `FtmoRiskManager.ShouldEmergencyFlatten` and `PullbackFtmoStrategy.ManageOpenPosition` on ticks/bars (handling partial closes via `CalculatePartialCloseVolume`, SL updates, and `12:00 UTC` flatten).
+- [ ] Add structured FTMO run summary/audit logging (daily DD, max DD, `TradingDaysCount`, rejection diagnostics).
+- [ ] Add deterministic cBot integration/adapter unit tests and compile with `-p:AlgoPublish=false`.
+
+### Phase 3: Backtesting & Validation
+- [ ] Backtest on cTrader `XAUUSD M5` tick data across trending and choppy months.
+- [ ] Verify max daily loss stays `< 3.5%` and max overall drawdown stays `< 6.5%`.
+- [ ] Compare `H1AlignmentMode.FastMediumBias` vs `StrictTrend` on trade count, win rate, profit factor, and days to Step 1 (`+10%`) / Step 2 (`+5%`).
+- [ ] Document backtest metrics and chart verification findings in this repo.
