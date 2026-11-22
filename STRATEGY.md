@@ -107,3 +107,19 @@ A newly confirmed M5 fractal pivot (`+1` or `-1`) triggers an entry **only if al
 - **A/B Testing v1 vs v2.1:** To reproduce the v1 Run 1 configuration in code or cTrader, call `StrategyConfig.CreateXauUsdM5FtmoV1Legacy()` or set `EntryMode = PacRecoveryArrow`, `TargetSlMode = FixedR`, `M15Mode = StrictTrend`, `H1Mode = FastMediumBias`, `RequireSlowEmaFilter = true`, `RequireDirectionalRawCandle = true`, `MinPrimaryWarmupBars = 600`, `MinEmaGapAtr = 0.25`, `SlBufferAtr = 0.25`, `MinSlAtr = 1.00`, `MaxSlAtr = 2.50`, `Tp1R = 1.50`, `BreakevenTriggerR = 0.0`, and `TrailMode = PacOppositeBand`.
 - **Strategy Engine:** [ScalpingPullback.Strategy/](ScalpingPullback.Strategy/) (`cAlgo.Strategies`) implements `IndicatorTracker`, `PullbackFtmoStrategy`, and `FtmoRiskManager`.
 - **FTMO cBot:** [ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/) (`cAlgo.Robots`) wraps the strategy engine in `ScalpingPullbackFtmoBot` and `FtmoBotCoordinator` with no-lookahead `H1` → `M15` → `M5` closed-bar syncing, tick-normalized structural SL/TP1/TP2 preservation across slippage, restart comment reconciliation (`PositionCommentMetadata`), and structured `FTMO_SUMMARY` / `FTMO_DAILY` audit logs via `FtmoRunAudit`.
+
+---
+
+## 7. Presets & Empirical Validation Findings (Runs 1–5)
+
+### Ready-to-Load cTrader Presets (`ScalpingPullback.FtmoBot/presets/`)
+- [v2.1_defaults.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_defaults.cbotset) — Pure v2.1 C# defaults (`SlowEma = False`, `DirCandle = False`, `SlAtr = [0.60, 2.80]`, `Trail = ConfirmedFractal`).
+- [v2.1_run3_hybrid.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_run3_hybrid.cbotset) — Run 3 winning hybrid (`+4.76%`, PF `1.63` on Oct–Nov): v2.1 TP1/BE + `SlowEma = True`, `DirCandle = True`, `SlBuffer = 0.25`, `SlAtr = [1.00, 2.50]`, `Trail = PacOppositeBand`.
+- [v2.1_multimonth_optimal.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_multimonth_optimal.cbotset) — Run 3 hybrid with `StopOnChallengeTargetReached = False` for uninterrupted multi-month testing.
+- [v1_legacy_pac_arrows.cbotset](ScalpingPullback.FtmoBot/presets/v1_legacy_pac_arrows.cbotset) — Run 1 v1 PAC-recovery baseline (`PacRecoveryArrow` + `FixedR`).
+
+### Cross-Regime Findings Guiding Phase 3
+- **Entry & SL Quality Filters (`SlowEma = True`, `DirCandle = True`, `SlBuffer = 0.25`, `MinSlAtr = 1.00`):** Directly outperformed relaxed v2.1 defaults in A/B testing (`+4.76%` PF `1.63` vs `-0.72%` PF `0.95`), avoiding wick stop-outs (`< $6` stops went `0W/8L` in Run 5) and daily tilt lockouts.
+- **Session Chop vs. London Liquidity (`Runs 3 & 5`):** `03:00–05:59 UTC` (`10:00–12:59 ICT`) lost **`-$8,715.56`** combined (`1W/19L` in Jun–Jul chop, `-$638.84` in Oct–Nov), whereas **`06:00–09:59 UTC` (`13:00–16:59 ICT`)** was profitable in both regimes (**`+$5,926.20`** combined: `+$916` in Jun–Jul, `+$5,010` in Oct–Nov).
+- **Macro H1 Protection (`H1Mode = FastMediumBias`):** With `H1Mode = Off` during Gold's `$4,483 → $3,582` bear leg, counter-macro Longs went **`3W/16L` (`-$4,860.89`)** across Runs 3 & 5.
+- **Next Validation:** Code defaults remain on v2.1 until a 6–12 month `m1BarsFromServer` backtest covering both bull and bear Gold regimes validates **`SessionStartHourUtc = 6` + `H1Mode = FastMediumBias`** before updating code defaults.
