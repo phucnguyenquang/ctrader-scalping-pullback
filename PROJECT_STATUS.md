@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 0: Indicator Port** | `ScalpingPullback.algo.cs` + `Shared/ScalpingMath.cs` | **Complete** | Builds (`0` warnings/errors), 55 indicator/timing/layout/legacy-bot tests pass; loaded visually in cTrader 5.9.162 ([VISUAL_TEST.md](VISUAL_TEST.md)) |
 | **Phase 1: Standalone Strategy** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | Builds (`0` warnings/errors), 8 new `StrategyTests` added (**63/63 total tests passing**) |
-| **Phase 2: New FTMO cBot** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete** | Builds (`0` warnings/errors), bundles `ScalpingPullback.Strategy.dll` locally into `ScalpingPullbackFtmoBot.algo` (`-p:AlgoPublish=false`), 8 new `FtmoBotCoordinatorTests` added (**71/71 total tests passing**); not yet installed or backtested in cTrader |
-| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests across multiple market regimes | **Next** | Not started |
+| **Phase 2: New FTMO cBot** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete** | Builds (`0` warnings/errors), bundles `ScalpingPullback.Strategy.dll` into Release `ScalpingPullbackFtmoBot.algo` (`-p:AlgoPublish=false`), 10 `FtmoBotCoordinatorTests` added (**73/73 total tests passing**); installed locally at `/Users/phucnguyen/cAlgo/Sources/Robots/ScalpingPullbackFtmoBot.algo` |
+| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests across multiple market regimes | **Next** | Initial 1-month M1-bar smoke backtest recorded below; 6–12 month Tick Data validation pending |
 
 ---
 
@@ -49,3 +49,18 @@
 - [ ] Verify max daily loss stays `< 3.5%` and max overall drawdown stays `< 6.5%`.
 - [ ] Compare `H1AlignmentMode.FastMediumBias` vs `StrictTrend` on trade count, win rate, profit factor, and days to Step 1 (`+10%`) / Step 2 (`+5%`).
 - [ ] Document backtest metrics and chart verification findings in this repo.
+
+---
+
+## Backtest Log (Phase 3 Baseline)
+
+### Run 1 — Initial 1-Month Smoke Backtest (`21 Oct – 21 Nov 2026`)
+- **Environment & Settings:** FTMO cTrader `XAUUSD M5`, `Step1`, `H1Mode = FastMediumBias`, `TrailMode = PacOppositeBand`, `$100,000` starting capital, `0.50%` base risk, **`m1BarsFromServer` data** with `0.43` fixed spread (`$30/million` commission).
+- **Results (`12` trade ideas / `17` deal legs, `0` Long / `12` Short):**
+  - **Net Profit / ROI:** `+$725.45` (`+0.73%`), ending balance/equity `$100,725.45`.
+  - **Win Rate / Profit Factor:** `50.00%` (`6W / 6L` by idea), **PF `1.22`** (gross profit `$3,989.19`, gross loss `-$3,263.74`).
+  - **Risk & FTMO Compliance:** Max Daily Loss `1.16%` (`$1,162.90` on Oct 23, 2-loss daily pause activated), Max Overall Loss `0.48%` (`$481.57`), Max Peak-to-Trough Equity DD `1.92%` (`$1,952.76`), `8` Prague trading days (`Min4 = True`), `0` emergency flattens, `0` FTMO breaches, `2` pre-US-news (`12:00 UTC`) flattens, `5` TP1 partials.
+- **Post-Run Execution Polish (Redeployed):**
+  - Added a `2s` broker TP2 grace window (`brokerTp2GracePeriod`) plus quiet `EntityNotFound` (`PositionAlreadyClosed`) handling so hard broker TP2 fills do not log noisy fallback close failures.
+  - Combined TP1 breakeven + immediate PAC opposite-band trailing into a single `ModifyPosition` call and normalized initial entry `TP2` consistently with `TP1` (`2` additional unit tests added; **73/73** passing).
+- **Next Validation:** Run **6–12 month** `Tick data from server` backtests covering both bullish and bearish XAUUSD regimes before tuning parameters or adjusting base risk.

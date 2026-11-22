@@ -16,6 +16,8 @@ namespace cAlgo.Robots
             public double RemainingVolumeUnits { get; set; }
             public double RealizedPartialNetProfit { get; set; }
             public bool PendingFullClose { get; set; }
+            public bool HasBrokerTakeProfit2 { get; init; }
+            public DateTime? Tp2ReachedSinceUtc { get; set; }
         }
 
         private readonly StrategyConfig _config;
@@ -23,6 +25,7 @@ namespace cAlgo.Robots
         private readonly string _label;
         private readonly bool _allowTrading;
         private readonly bool _logRejections;
+        private readonly TimeSpan _brokerTp2GracePeriod;
         private readonly HashSet<long> _closedPositionIds = new HashSet<long>();
         private readonly Dictionary<string, DateTime> _failedRetriesUtc = new Dictionary<string, DateTime>(StringComparer.Ordinal);
 
@@ -36,7 +39,8 @@ namespace cAlgo.Robots
             IBotExecutionGateway gateway,
             string label = "SP_FTMO_M5",
             bool allowTrading = true,
-            bool logRejections = false)
+            bool logRejections = false,
+            TimeSpan? brokerTp2GracePeriod = null)
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _config.Validate();
@@ -44,6 +48,9 @@ namespace cAlgo.Robots
             _label = string.IsNullOrWhiteSpace(label) ? "SP_FTMO_M5" : label;
             _allowTrading = allowTrading;
             _logRejections = logRejections;
+            _brokerTp2GracePeriod = brokerTp2GracePeriod.HasValue && brokerTp2GracePeriod.Value > TimeSpan.Zero
+                ? brokerTp2GracePeriod.Value
+                : TimeSpan.Zero;
 
             M5Tracker = new IndicatorTracker(_config);
             M15Tracker = new IndicatorTracker(_config);
@@ -281,6 +288,7 @@ namespace cAlgo.Robots
             {
                 PositionId = positionId,
                 RemainingVolumeUnits = currentVolumeUnits,
+                HasBrokerTakeProfit2 = currentTakeProfit.HasValue,
                 State = new OpenPositionState
                 {
                     Direction = direction,
@@ -316,7 +324,6 @@ namespace cAlgo.Robots
         {
             int dir = decision.Direction;
             double normalizedSl = BarFeedHelper.NormalizeStopLoss(dir, decision.StopLoss, symbolSpec.TickSize);
-            double normalizedTp2 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit2, symbolSpec.TickSize);
             double exitQuote = dir == 1 ? state.Bid : state.Ask;
 
             if (!BarFeedHelper.IsBrokerStopValid(dir, normalizedSl, exitQuote, symbolSpec.MinStopDistancePrice, symbolSpec.TickSize))
@@ -364,12 +371,16 @@ namespace cAlgo.Robots
                 dir,
                 decision.EntryPrice + dir * slDistance * _config.Tp1R,
                 symbolSpec.TickSize);
+            double plannedTp2 = BarFeedHelper.NormalizeTakeProfit(
+                dir,
+                decision.EntryPrice + dir * slDistance * _config.Tp2R,
+                symbolSpec.TickSize);
 
             var metadata = new PositionCommentMetadata
             {
                 InitialStopLoss = normalizedSl,
                 TakeProfit1 = plannedTp1,
-                TakeProfit2 = normalizedTp2,
+                TakeProfit2 = plannedTp2,
                 InitialVolumeUnits = volume
             };
 
@@ -377,7 +388,7 @@ namespace cAlgo.Robots
                 dir,
                 volume,
                 normalizedSl,
-                normalizedTp2,
+                plannedTp2,
                 _label,
                 metadata.Encode());
 
@@ -403,6 +414,7 @@ namespace cAlgo.Robots
             bool slNeedsAlign = !order.StopLoss.HasValue || Math.Abs(order.StopLoss.Value - normalizedSl) > tickTolerance;
             bool tpNeedsAlign = !order.TakeProfit.HasValue || Math.Abs(order.TakeProfit.Value - actualTp2) > tickTolerance;
             double currentBrokerSl = order.StopLoss ?? normalizedSl;
+            bool hasBrokerTp2 = order.TakeProfit.HasValue;
 
             if (slNeedsAlign || tpNeedsAlign)
             {
@@ -415,6 +427,12 @@ namespace cAlgo.Robots
                 if (align != null && align.IsSuccessful)
                 {
                     currentBrokerSl = normalizedSl;
+                    hasBrokerTp2 = true;
+                }
+                else if (align != null && align.PositionAlreadyClosed)
+                {
+                    _gateway.Log($"OPEN ALIGN SKIPPED pos={order.PositionId}: position already closed on broker");
+                    return;
                 }
                 else if (!order.StopLoss.HasValue)
                 {
@@ -428,6 +446,7 @@ namespace cAlgo.Robots
             {
                 PositionId = order.PositionId,
                 RemainingVolumeUnits = filledVolume,
+                HasBrokerTakeProfit2 = hasBrokerTp2,
                 State = new OpenPositionState
                 {
                     Direction = dir,
@@ -470,7 +489,7 @@ namespace cAlgo.Robots
                         Audit.RecordExitReason("Emergency flatten: " + emergencyReason);
                         _gateway.Log($"EMERGENCY FLATTEN pos={posId}: {emergencyReason}");
                     }
-                    else
+                    else if (!HandleAlreadyClosed(posId, key, res, $"EMERGENCY FLATTEN SKIPPED pos={posId}: already closed on broker ({emergencyReason})"))
                     {
                         MarkFailed(key, utcNow);
                         _gateway.Log($"EMERGENCY FLATTEN FAILED pos={posId}: {res?.Error}");
@@ -484,6 +503,20 @@ namespace cAlgo.Robots
 
             double exitPrice = _active.State.Direction == 1 ? state.Bid : state.Ask;
             PositionAction action = Strategy.ManageOpenPosition(_active.State, M5Tracker.Current, exitPrice, utcNow);
+
+            if (action.Action == PositionActionType.CloseFull &&
+                string.Equals(action.Reason, "TP2 runner target reached", StringComparison.Ordinal) &&
+                _active.HasBrokerTakeProfit2 &&
+                _brokerTp2GracePeriod > TimeSpan.Zero)
+            {
+                _active.Tp2ReachedSinceUtc ??= utcNow;
+                if ((utcNow - _active.Tp2ReachedSinceUtc.Value) < _brokerTp2GracePeriod)
+                    return;
+            }
+            else
+            {
+                _active.Tp2ReachedSinceUtc = null;
+            }
 
             switch (action.Action)
             {
@@ -519,7 +552,7 @@ namespace cAlgo.Robots
                 Audit.RecordExitReason(reason);
                 _gateway.Log($"CLOSE FULL pos={posId}: {reason}");
             }
-            else
+            else if (!HandleAlreadyClosed(posId, key, closeRes, $"CLOSE SKIPPED pos={posId}: already closed on broker ({reason})"))
             {
                 MarkFailed(key, utcNow);
                 _gateway.Log($"CLOSE FULL FAILED pos={posId} ({reason}): {closeRes?.Error}");
@@ -548,6 +581,8 @@ namespace cAlgo.Robots
                         return;
 
                     ExecutionActionResult partialRes = _gateway.ClosePositionPartial(posId, partialUnits, action.Reason);
+                    if (HandleAlreadyClosed(posId, partialKey, partialRes, $"PARTIAL SKIPPED pos={posId}: already closed on broker"))
+                        return;
                     if (partialRes == null || !partialRes.IsSuccessful)
                     {
                         MarkFailed(partialKey, utcNow);
@@ -572,7 +607,27 @@ namespace cAlgo.Robots
                 }
             }
 
-            TryTightenStopLoss(posId, action.NewStopLoss, exitPrice, symbolSpec, utcNow, "Move SL to breakeven at TP1");
+            if (_active == null || _active.PositionId != posId)
+                return;
+
+            int dir = _active.State.Direction;
+            double targetSl = action.NewStopLoss;
+            string slReason = "Move SL to breakeven at TP1";
+            double normalizedBeSl = BarFeedHelper.NormalizeStopLoss(dir, targetSl, symbolSpec.TickSize);
+            OpenPositionState previewState = ClonePositionState(_active.State, normalizedBeSl, tp1Hit: true);
+            PositionAction trailPreview = Strategy.ManageOpenPosition(previewState, M5Tracker.Current, exitPrice, utcNow);
+            if (trailPreview.Action == PositionActionType.UpdateStopLoss)
+            {
+                double normalizedTrailSl = BarFeedHelper.NormalizeStopLoss(dir, trailPreview.NewStopLoss, symbolSpec.TickSize);
+                if (BarFeedHelper.IsMoreProtectiveByTick(dir, normalizedTrailSl, normalizedBeSl, symbolSpec.TickSize) &&
+                    BarFeedHelper.IsBrokerStopValid(dir, normalizedTrailSl, exitPrice, symbolSpec.MinStopDistancePrice, symbolSpec.TickSize))
+                {
+                    targetSl = normalizedTrailSl;
+                    slReason = "Move SL to breakeven + trail at TP1";
+                }
+            }
+
+            TryTightenStopLoss(posId, targetSl, exitPrice, symbolSpec, utcNow, slReason);
         }
 
         private void TryTightenStopLoss(
@@ -611,11 +666,23 @@ namespace cAlgo.Robots
                     _active.State = ClonePositionState(_active.State, normalizedSl, _active.State.Tp1Hit);
                 _gateway.Log($"MODIFY SL pos={posId}: newSL={normalizedSl:F2} ({reason})");
             }
-            else
+            else if (!HandleAlreadyClosed(posId, slKey, modRes, $"MODIFY SL SKIPPED pos={posId}: already closed on broker ({reason})"))
             {
                 MarkFailed(slKey, utcNow);
                 _gateway.Log($"MODIFY SL FAILED pos={posId}: {modRes?.Error}");
             }
+        }
+
+        private bool HandleAlreadyClosed(long posId, string retryKey, ExecutionActionResult result, string message)
+        {
+            if (result == null || !result.PositionAlreadyClosed)
+                return false;
+
+            ClearRetry(retryKey);
+            if (_active != null && _active.PositionId == posId)
+                _active.PendingFullClose = true;
+            _gateway.Log(message);
+            return true;
         }
 
         private bool CanRetry(string key, DateTime utcNow)

@@ -30,6 +30,7 @@ public class FtmoBotCoordinatorTests
         public bool SufficientMargin { get; set; } = true;
         public bool FailNextOpen { get; set; }
         public bool FailNextModify { get; set; }
+        public bool ReturnAlreadyClosedOnFull { get; set; }
         public bool SynchronousCloseOnFull { get; set; }
         public double PartialRealizedNetProfit { get; set; } = 375.0;
         public double FinalRealizedNetProfit { get; set; } = 750.0;
@@ -83,6 +84,17 @@ public class FtmoBotCoordinatorTests
                 PositionId = positionId,
                 Reason = reason
             });
+
+            if (ReturnAlreadyClosedOnFull)
+            {
+                ReturnAlreadyClosedOnFull = false;
+                return new ExecutionActionResult
+                {
+                    IsSuccessful = false,
+                    PositionAlreadyClosed = true,
+                    Error = "EntityNotFound"
+                };
+            }
 
             if (SynchronousCloseOnFull && CoordinatorToNotify != null)
                 CoordinatorToNotify.NotifyPositionClosed(positionId, FinalRealizedNetProfit, includesPriorPartials: false, SynchronousCloseUtc, reason);
@@ -448,20 +460,20 @@ public class FtmoBotCoordinatorTests
         coordinator.ReconcileExistingPosition(
             positionId: 777,
             direction: 1,
-            entryPrice: 2640.0,
-            currentStopLoss: 2635.0,
-            currentTakeProfit: 2655.0,
+            entryPrice: 2645.0,
+            currentStopLoss: 2640.0,
+            currentTakeProfit: 2660.0,
             currentVolumeUnits: 1.0,
             comment: new PositionCommentMetadata
             {
-                InitialStopLoss = 2635.0,
-                TakeProfit1 = 2647.5,
-                TakeProfit2 = 2655.0,
+                InitialStopLoss = 2640.0,
+                TakeProfit1 = 2652.5,
+                TakeProfit2 = 2660.0,
                 InitialVolumeUnits = 1.0
             }.Encode(),
             fallbackAtr: 3.0);
 
-        // Trigger TP1 at 2648.0
+        // Trigger TP1 at 2653.0 (above TP1 2652.5; BE 2645.25 is already tighter than M5 PAC trail)
         coordinator.ProcessTickOrTimer(
             nowUtc,
             new MarketAccountState
@@ -469,8 +481,8 @@ public class FtmoBotCoordinatorTests
                 Balance = 100000,
                 Equity = 100050,
                 FreeMargin = 100000,
-                Bid = 2648.0,
-                Ask = 2648.2,
+                Bid = 2653.0,
+                Ask = 2653.2,
                 IsMarketOpen = true
             },
             spec);
@@ -478,7 +490,7 @@ public class FtmoBotCoordinatorTests
         Assert.DoesNotContain(gateway.Calls, c => c.Kind == "ClosePartial");
         Assert.True(coordinator.ActivePosition!.Tp1Hit);
         var beCall = Assert.Single(gateway.Calls, c => c.Kind == "ModifySl");
-        Assert.Equal(2640.25, beCall.StopLoss!.Value, 6);
+        Assert.Equal(2645.25, beCall.StopLoss!.Value, 6);
     }
 
     [Fact]
@@ -729,5 +741,147 @@ public class FtmoBotCoordinatorTests
         string readable = FtmoRunAudit.FormatReadableSummary(summary);
         Assert.Contains("FTMO Run Summary [XAUUSD M5]", readable);
         Assert.Contains("TopRejections:", readable);
+    }
+
+    [Fact]
+    public void Tp1CombinesBreakevenAndImmediatePacTrailIntoSingleModify()
+    {
+        StrategyConfig cfg = CreateFastTestConfig();
+        var gateway = new FakeExecutionGateway();
+        var coordinator = new FtmoBotCoordinator(cfg, gateway);
+        BrokerSymbolSpec spec = CreateXauUsdSpec();
+
+        DateTime baseUtc = new DateTime(2026, 11, 16, 4, 25, 0, DateTimeKind.Utc);
+        (var h1, var m15, var m5History, var triggerBars, var recoveryBar) = BuildAlignedLongPullbackScenario(baseUtc);
+        coordinator.SeedHistory(m5History, m15, h1);
+
+        var warmupAccount = new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100000.0,
+            FreeMargin = 100000.0,
+            Bid = 2650.0,
+            Ask = 2650.2,
+            IsMarketOpen = true
+        };
+        foreach (BarData pb in triggerBars)
+            coordinator.ProcessClosedM5Bar(pb, pb.TimeUtc.AddMinutes(5), warmupAccount, spec);
+        coordinator.ProcessClosedM5Bar(recoveryBar, baseUtc, warmupAccount, spec);
+
+        // Push PAC Low far above 2648.40 BE stop via strong follow-through M5 bars
+        double price = 2653.5;
+        DateTime lastBarClose = baseUtc;
+        for (int k = 0; k < 6; k++)
+        {
+            DateTime barOpen = baseUtc.AddMinutes(k * 5);
+            lastBarClose = barOpen.AddMinutes(5);
+            coordinator.ProcessClosedM5Bar(
+                new BarData(barOpen, price, price + 4.0, price - 0.1, price + 3.5),
+                lastBarClose,
+                warmupAccount,
+                spec);
+            price += 3.5;
+        }
+
+        IndicatorState m5 = coordinator.M5Tracker.Current!;
+        double expectedTrail = BarFeedHelper.NormalizeStopLoss(1, m5.PacLow - m5.Atr * cfg.SlBufferAtr, spec.TickSize);
+        Assert.True(expectedTrail > 2648.40);
+
+        // Reconcile an open position entered earlier at 2648.0 whose TP1 (2660.0) has not yet been hit
+        coordinator.ReconcileExistingPosition(
+            positionId: 888,
+            direction: 1,
+            entryPrice: 2648.0,
+            currentStopLoss: 2640.0,
+            currentTakeProfit: 2672.0,
+            currentVolumeUnits: 40.0,
+            comment: new PositionCommentMetadata
+            {
+                InitialStopLoss = 2640.0,
+                TakeProfit1 = 2660.0,
+                TakeProfit2 = 2672.0,
+                InitialVolumeUnits = 40.0
+            }.Encode(),
+            fallbackAtr: m5.Atr);
+
+        // TP1 hit should partial close AND issue exactly ONE ModifySl directly to expectedTrail (not BE then Trail)
+        var tp1Tick = new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100400.0,
+            FreeMargin = 100000.0,
+            Bid = 2662.0,
+            Ask = 2662.2,
+            IsMarketOpen = true
+        };
+        coordinator.ProcessTickOrTimer(lastBarClose.AddSeconds(10), tp1Tick, spec);
+
+        Assert.Single(gateway.Calls, c => c.Kind == "ClosePartial");
+        var modCall = Assert.Single(gateway.Calls, c => c.Kind == "ModifySl");
+        Assert.Equal(expectedTrail, modCall.StopLoss!.Value, 6);
+        Assert.Equal(expectedTrail, coordinator.ActivePosition!.CurrentStopLoss, 6);
+
+        // Subsequent tick on same bar must emit zero additional ModifySl calls
+        coordinator.ProcessTickOrTimer(lastBarClose.AddSeconds(11), tp1Tick, spec);
+        Assert.Single(gateway.Calls, c => c.Kind == "ModifySl");
+    }
+
+    [Fact]
+    public void BrokerTp2GracePeriodDefersSoftwareCloseAndHandlesEntityNotFoundQuietly()
+    {
+        StrategyConfig cfg = CreateFastTestConfig();
+        var gateway = new FakeExecutionGateway();
+        var coordinator = new FtmoBotCoordinator(cfg, gateway, brokerTp2GracePeriod: TimeSpan.FromSeconds(2));
+        BrokerSymbolSpec spec = CreateXauUsdSpec();
+
+        DateTime entryTimeUtc = new DateTime(2026, 11, 16, 4, 25, 0, DateTimeKind.Utc);
+        (var h1, var m15, var m5History, var triggerBars, var recoveryBar) = BuildAlignedLongPullbackScenario(entryTimeUtc);
+        coordinator.SeedHistory(m5History, m15, h1);
+
+        var openState = new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100000.0,
+            FreeMargin = 100000.0,
+            Bid = recoveryBar.Close,
+            Ask = recoveryBar.Close + 0.25,
+            IsMarketOpen = true
+        };
+        foreach (BarData pb in triggerBars)
+            coordinator.ProcessClosedM5Bar(pb, pb.TimeUtc.AddMinutes(5), openState, spec);
+        coordinator.ProcessClosedM5Bar(recoveryBar, entryTimeUtc, openState, spec);
+
+        long posId = coordinator.ActivePositionId!.Value;
+        OpenPositionState opened = coordinator.ActivePosition!;
+
+        var tp2State = new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 101500.0,
+            FreeMargin = 100000.0,
+            Bid = opened.TakeProfit2 + 0.20,
+            Ask = opened.TakeProfit2 + 0.45,
+            IsMarketOpen = true
+        };
+
+        // At t+0s and t+1s, grace period defers software CloseFull so broker TP2 can settle without race
+        DateTime tp2HitUtc = entryTimeUtc.AddMinutes(1);
+        coordinator.ProcessTickOrTimer(tp2HitUtc, tp2State, spec);
+        coordinator.ProcessTickOrTimer(tp2HitUtc.AddSeconds(1), tp2State, spec);
+        Assert.DoesNotContain(gateway.Calls, c => c.Kind == "CloseFull");
+
+        // At t+2s, grace period expires -> fallback CloseFull fires; simulate broker EntityNotFound race
+        gateway.ReturnAlreadyClosedOnFull = true;
+        coordinator.ProcessTickOrTimer(tp2HitUtc.AddSeconds(2), tp2State, spec);
+        Assert.Single(gateway.Calls, c => c.Kind == "CloseFull");
+        Assert.DoesNotContain(gateway.Logs, l => l.Contains("FAILED", StringComparison.Ordinal));
+        Assert.Contains(gateway.Logs, l => l.Contains("CLOSE SKIPPED", StringComparison.Ordinal));
+
+        // Subsequent tick does not keep hammering CloseFull while waiting for Positions.Closed
+        coordinator.ProcessTickOrTimer(tp2HitUtc.AddSeconds(3), tp2State, spec);
+        Assert.Single(gateway.Calls, c => c.Kind == "CloseFull");
+
+        coordinator.NotifyPositionClosed(posId, 1450.0, includesPriorPartials: true, tp2HitUtc.AddSeconds(3), "TakeProfit");
+        Assert.Null(coordinator.ActivePositionId);
     }
 }

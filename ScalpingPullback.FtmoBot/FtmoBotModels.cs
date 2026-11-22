@@ -42,6 +42,7 @@ namespace cAlgo.Robots
     public sealed class ExecutionActionResult
     {
         public bool IsSuccessful { get; init; }
+        public bool PositionAlreadyClosed { get; init; }
         public double RealizedNetProfit { get; init; }
         public string Error { get; init; }
     }

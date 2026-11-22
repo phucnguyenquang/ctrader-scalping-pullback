@@ -233,7 +233,13 @@ namespace cAlgo.Robots
             LoadHistory(_m15Bars, htfRequired);
             LoadHistory(_h1Bars, htfRequired);
 
-            _coordinator = new FtmoBotCoordinator(cfg, this, _effectiveLabel, EnableTrading, LogRejections);
+            _coordinator = new FtmoBotCoordinator(
+                cfg,
+                this,
+                _effectiveLabel,
+                EnableTrading,
+                LogRejections,
+                brokerTp2GracePeriod: TimeSpan.FromSeconds(2));
 
             DateTime utcNow = UtcNow();
             List<BarData> h1History = CollectClosedBars(_h1Bars, TimeSpan.FromHours(1), utcNow, out _nextH1Index);
@@ -562,44 +568,24 @@ namespace cAlgo.Robots
         {
             Position pos = Positions.FirstOrDefault(p => p.Id == positionId);
             if (pos == null)
-            {
-                return new ExecutionActionResult
-                {
-                    IsSuccessful = false,
-                    Error = $"Position {positionId} not found"
-                };
-            }
+                return PositionNotFoundResult(positionId);
 
             TradeResult result = ClosePosition(pos);
-            return new ExecutionActionResult
-            {
-                IsSuccessful = result.IsSuccessful,
-                Error = result.IsSuccessful ? null : result.Error.ToString()
-            };
+            return result.IsSuccessful
+                ? new ExecutionActionResult { IsSuccessful = true }
+                : FailedActionResult(result);
         }
 
         public ExecutionActionResult ClosePositionPartial(long positionId, double volumeInUnits, string reason)
         {
             Position pos = Positions.FirstOrDefault(p => p.Id == positionId);
             if (pos == null)
-            {
-                return new ExecutionActionResult
-                {
-                    IsSuccessful = false,
-                    Error = $"Position {positionId} not found"
-                };
-            }
+                return PositionNotFoundResult(positionId);
 
             var existingDeals = new HashSet<int>(History.Where(h => h.PositionId == positionId).Select(h => h.ClosingDealId));
             TradeResult result = ClosePosition(pos, volumeInUnits);
             if (!result.IsSuccessful)
-            {
-                return new ExecutionActionResult
-                {
-                    IsSuccessful = false,
-                    Error = result.Error.ToString()
-                };
-            }
+                return FailedActionResult(result);
 
             double realizedNet = History
                 .Where(h => h.PositionId == positionId && !existingDeals.Contains(h.ClosingDealId))
@@ -620,19 +606,31 @@ namespace cAlgo.Robots
         {
             Position pos = Positions.FirstOrDefault(p => p.Id == positionId);
             if (pos == null)
-            {
-                return new ExecutionActionResult
-                {
-                    IsSuccessful = false,
-                    Error = $"Position {positionId} not found"
-                };
-            }
+                return PositionNotFoundResult(positionId);
 
             TradeResult result = ModifyPosition(pos, newStopLossPrice, takeProfitPrice, ProtectionType.Absolute);
+            return result.IsSuccessful
+                ? new ExecutionActionResult { IsSuccessful = true }
+                : FailedActionResult(result);
+        }
+
+        private static ExecutionActionResult PositionNotFoundResult(long positionId)
+        {
             return new ExecutionActionResult
             {
-                IsSuccessful = result.IsSuccessful,
-                Error = result.IsSuccessful ? null : result.Error.ToString()
+                IsSuccessful = false,
+                PositionAlreadyClosed = true,
+                Error = $"Position {positionId} not found"
+            };
+        }
+
+        private static ExecutionActionResult FailedActionResult(TradeResult result)
+        {
+            return new ExecutionActionResult
+            {
+                IsSuccessful = false,
+                PositionAlreadyClosed = result.Error == ErrorCode.EntityNotFound,
+                Error = result.Error.ToString()
             };
         }
 
