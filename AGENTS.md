@@ -8,8 +8,9 @@ This repository ports **Scalping PullBack Tool R1.1** from Pine Script v4 to cTr
 - `Shared/ScalpingMath.cs` — single source of truth for HA candles, EMAs, PAC channels, trend state, fractals, HH/LH/HL/LL classification, and recovery trade state.
 - `ScalpingPullback.algo.cs` & `ScalpingPullback.csproj` — read-only `cAlgo.Indicators` overlay indicator.
 - `ScalpingPullback.Strategy/` — pure `.NET 6.0` strategy engine (`namespace cAlgo.Strategies`) implementing the FTMO 2-step strategy specified in `STRATEGY.md`.
+- `ScalpingPullback.FtmoBot/` — cTrader FTMO cBot (`namespace cAlgo.Robots`) wrapping `ScalpingPullback.Strategy`.
 - `ScalpingPullback.Bot/` — legacy/superseded cBot implementation (ignore for new FTMO strategy and cBot work).
-- `ScalpingPullback.Tests/` — xUnit test suite (`*Tests.cs`) covering indicator math, timing, layout, legacy bot helpers, and `StrategyTests.cs`.
+- `ScalpingPullback.Tests/` — xUnit test suite (`*Tests.cs`) covering indicator math, timing, layout, legacy bot helpers, `StrategyTests.cs`, and `FtmoBotCoordinatorTests.cs`.
 - Project docs & tracking: `README.md`, `STRATEGY.md`, `PROJECT_STATUS.md`, and `VISUAL_TEST.md`.
 
 ## Build, Test, and Development Commands
@@ -25,6 +26,7 @@ Build and test from the repository root (always pass `-p:AlgoPublish=false` on c
 ```sh
 dotnet build ScalpingPullback.csproj -p:AlgoPublish=false
 dotnet build ScalpingPullback.Strategy/ScalpingPullback.Strategy.csproj
+dotnet build ScalpingPullback.FtmoBot/ScalpingPullback.FtmoBot.csproj -p:AlgoPublish=false
 dotnet test ScalpingPullback.Tests/ScalpingPullback.Tests.csproj -p:AlgoPublish=false
 ```
 
@@ -35,7 +37,7 @@ Compilation and unit tests alone do not establish cTrader chart behavior or brok
 - Use descriptive `PascalCase` C# types and methods and `_camelCase` private fields.
 - Keep calculation and decision logic separate from cTrader chart drawing and live order execution.
 - Reuse `Shared/ScalpingMath.cs` instead of duplicating indicator math.
-- Keep strategy types in `namespace cAlgo.Strategies` (never `ScalpingPullback.*`) so unqualified `ScalpingPullback` references in tests and indicator code never collide with `cAlgo.Indicators.ScalpingPullback`.
+- Keep strategy types in `namespace cAlgo.Strategies` and FTMO cBot/adapter types in `namespace cAlgo.Robots` (never `ScalpingPullback.*`) so unqualified `ScalpingPullback` references in tests and indicator code never collide with `cAlgo.Indicators.ScalpingPullback`.
 - Preserve Pine defaults and user-facing parameter meanings in `ScalpingPullback.algo.cs`. Pine fractals always use raw highs/lows with a two-bar confirmation plot offset; keep `DelayArrow` and popup alert timing as separate behaviors.
 
 ## Testing Guidelines

@@ -9,10 +9,11 @@ From this directory:
 ```sh
 dotnet build ScalpingPullback.csproj -p:AlgoPublish=false
 dotnet build ScalpingPullback.Strategy/ScalpingPullback.Strategy.csproj
+dotnet build ScalpingPullback.FtmoBot/ScalpingPullback.FtmoBot.csproj -p:AlgoPublish=false
 dotnet test ScalpingPullback.Tests/ScalpingPullback.Tests.csproj -p:AlgoPublish=false
 ```
 
-The build creates a local DLL and `.algo` under `bin/Debug/net6.0/`. `AlgoPublish=false` prevents installation in the cTrader indicators folder. These commands do not load the indicator on a chart.
+The build creates local DLLs and `.algo` bundles under each project's `bin/Debug/net6.0/` directory (`ScalpingPullbackFtmoBot.algo` for the FTMO cBot). `AlgoPublish=false` prevents automatic installation into cTrader's local folders. These commands do not load the indicator or cBot on a chart.
 
 ## Pine behavior mapped
 
@@ -36,5 +37,6 @@ Compare against the Pine study using the same symbol, timeframe, parameters and 
 
 ## FTMO Strategy & cBot Roadmap
 
-- **Active FTMO Strategy (Phase 1 Complete):** [STRATEGY.md](STRATEGY.md) and [ScalpingPullback.Strategy/](ScalpingPullback.Strategy/) implement a standalone `XAUUSD M5` (with `M15`/`H1` confluence) strategy in `cAlgo.Strategies` tailored to pass the FTMO 2-Step Challenge inside the `09:00–17:00 ICT` (`02:00–10:00 UTC`) window. Track progress and next steps in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+- **Active FTMO Strategy (Phase 1 Complete):** [STRATEGY.md](STRATEGY.md) and [ScalpingPullback.Strategy/](ScalpingPullback.Strategy/) implement a standalone `XAUUSD M5` (with `M15`/`H1` confluence) strategy in `cAlgo.Strategies` tailored to pass the FTMO 2-Step Challenge inside the `09:00–17:00 ICT` (`02:00–10:00 UTC`) window.
+- **FTMO cBot (Phase 2 Complete):** [ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/) wraps `cAlgo.Strategies` in `ScalpingPullbackFtmoBot` (`cAlgo.Robots`) with no-lookahead MTF bar feeding, tick-normalized order/SL/TP1/TP2 execution, restart comment reconciliation, and structured `FTMO_SUMMARY` / `FTMO_DAILY` audit output (locally compiled and unit-tested; not yet installed or backtested in cTrader). Track progress and next steps in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - **Legacy cBot (Superseded):** The earlier prototype in [ScalpingPullback.Bot/README.md](ScalpingPullback.Bot/README.md) is kept only for historical reference and is ignored for the new FTMO cBot build.

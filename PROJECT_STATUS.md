@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 0: Indicator Port** | `ScalpingPullback.algo.cs` + `Shared/ScalpingMath.cs` | **Complete** | Builds (`0` warnings/errors), 55 indicator/timing/layout/legacy-bot tests pass; loaded visually in cTrader 5.9.162 ([VISUAL_TEST.md](VISUAL_TEST.md)) |
 | **Phase 1: Standalone Strategy** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | Builds (`0` warnings/errors), 8 new `StrategyTests` added (**63/63 total tests passing**) |
-| **Phase 2: New FTMO cBot** | Fresh cTrader cBot wrapping `cAlgo.Strategies` (ignoring legacy `ScalpingPullback.Bot/`) | **Next** | Not started |
-| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests across multiple market regimes | **Planned** | Not started |
+| **Phase 2: New FTMO cBot** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete** | Builds (`0` warnings/errors), bundles `ScalpingPullback.Strategy.dll` locally into `ScalpingPullbackFtmoBot.algo` (`-p:AlgoPublish=false`), 8 new `FtmoBotCoordinatorTests` added (**71/71 total tests passing**); not yet installed or backtested in cTrader |
+| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests across multiple market regimes | **Next** | Not started |
 
 ---
 
@@ -37,12 +37,12 @@
 ## Upcoming Checklists
 
 ### Phase 2: New FTMO cBot
-- [ ] Create a new cBot project (separate from `ScalpingPullback.Bot/`) referencing `ScalpingPullback.Strategy`.
-- [ ] Feed closed `M5`, `M15`, and `H1` bars from `MarketData.GetBars` into `IndicatorTracker` instances.
-- [ ] Execute `PullbackFtmoStrategy.EvaluateClosedBar` on closed `M5` bars inside `02:00–10:00 UTC`.
-- [ ] Execute `FtmoRiskManager.ShouldEmergencyFlatten` and `PullbackFtmoStrategy.ManageOpenPosition` on ticks/bars (handling partial closes via `CalculatePartialCloseVolume`, SL updates, and `12:00 UTC` flatten).
-- [ ] Add structured FTMO run summary/audit logging (daily DD, max DD, `TradingDaysCount`, rejection diagnostics).
-- [ ] Add deterministic cBot integration/adapter unit tests and compile with `-p:AlgoPublish=false`.
+- [x] Create a new cBot project ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), separate from `ScalpingPullback.Bot/`) referencing `ScalpingPullback.Strategy`.
+- [x] Feed closed `M5`, `M15`, and `H1` bars from `MarketData.GetBars` into `IndicatorTracker` instances (`BarFeedHelper.IsBarClosed` + timestamp deduplication).
+- [x] Execute `PullbackFtmoStrategy.EvaluateClosedBar` on closed `M5` bars inside `02:00–10:00 UTC`.
+- [x] Execute `FtmoRiskManager.ShouldEmergencyFlatten` and `PullbackFtmoStrategy.ManageOpenPosition` on ticks/bars (handling partial closes via `CalculatePartialCloseVolume`, SL updates, and `12:00 UTC` flatten).
+- [x] Add structured FTMO run summary/audit logging (`FtmoRunAudit`: daily DD, max DD, `TradingDaysCount`, normalized rejection diagnostics, `FTMO_SUMMARY` / `FTMO_DAILY` JSON).
+- [x] Add deterministic cBot integration/adapter unit tests (`FtmoBotCoordinatorTests`) and compile with `-p:AlgoPublish=false`.
 
 ### Phase 3: Backtesting & Validation
 - [ ] Backtest on cTrader `XAUUSD M5` tick data across trending and choppy months.

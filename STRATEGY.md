@@ -87,3 +87,10 @@ A closed-bar M5 recovery arrow (`+1` or `-1`) triggers an entry **only if all** 
 | **Daily Profit Lock** | Stop new entries once realized daily P&L `>= +2.00%` | Protects strong days from overtrading |
 | **Daily Overtrading Guards** | Max **4 trades/day**; pause day after **2 consecutive losses** | — |
 | **Challenge Targets** | Step 1: **+10.0%** (with +0.1% buffer) / Step 2: **+5.0%** (with +0.1% buffer); tracks distinct Prague `TradingDaysCount` | Step 1: +10% / Step 2: +5%, min 4 trading days |
+
+---
+
+## 6. Implementation & Audit Reference
+
+- **Phase 1 Strategy Engine:** [ScalpingPullback.Strategy/](ScalpingPullback.Strategy/) (`cAlgo.Strategies`) implements `IndicatorTracker`, `PullbackFtmoStrategy`, and `FtmoRiskManager`.
+- **Phase 2 FTMO cBot:** [ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/) (`cAlgo.Robots`) wraps the strategy engine in `ScalpingPullbackFtmoBot` and `FtmoBotCoordinator` with no-lookahead `H1` → `M15` → `M5` closed-bar syncing, tick-normalized SL/TP1/TP2 execution, restart comment reconciliation (`PositionCommentMetadata`), and structured `FTMO_SUMMARY` / `FTMO_DAILY` audit logs via `FtmoRunAudit`.

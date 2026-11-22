@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AlgoPublish>false</AlgoPublish>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FtmoBotModels.cs" />
+    <Compile Include="FtmoRunAudit.cs" />
+    <Compile Include="FtmoBotCoordinator.cs" />
+    <Compile Include="ScalpingPullbackFtmoBot.cs" />
+    <ProjectReference Include="../ScalpingPullback.Strategy/ScalpingPullback.Strategy.csproj" />
+    <PackageReference Include="cTrader.Automate" Version="1.0.19" />
+  </ItemGroup>
+  <Target Name="NameFtmoBotPackage" AfterTargets="_BundleAlgo">
+    <Copy SourceFiles="$(_AlgoFilePath)" DestinationFiles="$(OutDir)ScalpingPullbackFtmoBot.algo" />
+  </Target>
+</Project>

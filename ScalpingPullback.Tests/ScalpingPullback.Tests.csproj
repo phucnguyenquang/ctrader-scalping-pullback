@@ -15,7 +15,11 @@
     <Compile Include="../Shared/ScalpingMath.cs" />
     <Compile Include="../ScalpingPullback.algo.cs" Link="ScalpingPullback.algo.cs" />
     <Compile Include="../ScalpingPullback.Bot/BotCore.cs" Link="BotCore.cs" />
+    <Compile Include="../ScalpingPullback.FtmoBot/FtmoBotModels.cs" Link="FtmoBotModels.cs" />
+    <Compile Include="../ScalpingPullback.FtmoBot/FtmoRunAudit.cs" Link="FtmoRunAudit.cs" />
+    <Compile Include="../ScalpingPullback.FtmoBot/FtmoBotCoordinator.cs" Link="FtmoBotCoordinator.cs" />
     <Compile Include="BotTests.cs" />
+    <Compile Include="FtmoBotCoordinatorTests.cs" />
     <Compile Include="ScalpingSignalTests.cs" />
     <Compile Include="ScalpingTimingTests.cs" />
     <Compile Include="ScalpingWickLayoutTests.cs" />
