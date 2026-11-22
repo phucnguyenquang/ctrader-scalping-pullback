@@ -1,8 +1,11 @@
-# Scalping PullBack FTMO Strategy v2 (XAUUSD M5 — Fractal Swing Pullback)
+# Scalping PullBack FTMO Strategy v2.1 (XAUUSD M5 — Fractal Swing Pullback)
 
-This document defines the **v2 Fractal Swing Pullback** trading strategy built on **Scalping PullBack Tool R1.1** ([ScalpingPullback.algo.cs](ScalpingPullback.algo.cs) and [Shared/ScalpingMath.cs](Shared/ScalpingMath.cs)), designed specifically to pass the **FTMO 2-Step Challenge** while avoiding US-session news volatility.
+This document defines the **v2.1 Fractal Swing Pullback** trading strategy built on **Scalping PullBack Tool R1.1** ([ScalpingPullback.algo.cs](ScalpingPullback.algo.cs) and [Shared/ScalpingMath.cs](Shared/ScalpingMath.cs)), designed specifically to pass the **FTMO 2-Step Challenge** while avoiding US-session news volatility.
 
 The earlier **v1 PAC Recovery Arrow** rules remain selectable via configuration (`EntryMode = PacRecoveryArrow`, `TargetSlMode = FixedR`) for head-to-head A/B backtesting.
+
+> [!NOTE]
+> After deploying a new `.algo` release to cTrader, click **Reset to Defaults** (or recreate the cBot instance) before backtesting so cached parameter values from previous builds are cleared.
 
 ---
 
@@ -55,7 +58,7 @@ A newly confirmed M5 fractal pivot (`+1` or `-1`) triggers an entry **only if al
 3. **Pullback Location & Confirmation Quality (evaluated at pivot bar `p = n - 2`):**
    - **Pullback-to-PAC (`RequirePullbackToPac = true`):** Triggering bottom fractal must wick into/below `pivotPacHigh` (`pivotLow <= pivotPacHigh`) for Longs; top fractal must wick into/above `pivotPacLow` (`pivotHigh >= pivotPacLow`) for Shorts.
    - **Medium EMA Boundary Hold (`MaxPivotBelowMediumEmaAtr = 0.50`):** `pivotLow >= pivotMediumEma - 0.50 * pivotAtr` (Long) or `pivotHigh <= pivotMediumEma + 0.50 * pivotAtr` (Short) so broken trends are rejected.
-   - **Directional Raw Candle (`RequireDirectionalRawCandle = true`):** The confirming M5 bar `n` must close in the trade direction (`RawClose > RawOpen` for Long, `RawClose < RawOpen` for Short).
+   - **Confirmation Bar (`RequireDirectionalRawCandle = false` in v2.1):** Accepts pause/inside candles on confirmation bar `p + 2` in `FractalPullback` mode so entries don't chase 2-bar bounces (still available as an opt-in filter and enabled in v1 `PacRecoveryArrow`).
 
 ---
 
@@ -66,18 +69,20 @@ A newly confirmed M5 fractal pivot (`+1` or `-1`) triggers an entry **only if al
 - **Short SL:** `ConfirmedTopPivotHigh + 0.20 * ATR(14)`
 - **No Inward Clamping — Geometry Rejection:** Unlike v1, SL is **never** pulled inside the triggering swing pivot. Instead, the entry is **rejected** if true SL distance falls below `0.60 * ATR(14)` (oversized lot / spread noise risk) or exceeds `2.80 * ATR(14)` (wide spike).
 
-### Two-Stage Structural Take Profit (`MinTp1R = 1.20R` Gate)
-1. **TP1 Partial Close (50% + Breakeven `+0.05R`):**
+### Two-Stage Structural Take Profit & Standalone Breakeven (`v2.1`)
+1. **Standalone Breakeven Protection (`BreakevenTriggerR = 1.00R`):**
+   - Independently of where structural `TP1` sits, once price reaches **`+1.00R`** prior to `TP1` filling, move SL to **`Breakeven + 0.05R`**.
+2. **TP1 Partial Close (50% inside `[MinTp1R = 1.00R, MaxTp1R = 1.60R]`):**
    - Searches confirmed opposing **M5** swing highs/lows ahead of entry within `MaxSwingTargetLookbackBars = 60` bars (`swingLevel ∓ 0.10 * ATR(14)`).
-   - **M5 Blue-Sky Fallback:** If no qualifying M5 opposing swing lies ahead of entry, checks the nearest confirmed opposing **M15** swing within `MaxM15SwingTargetLookbackBars = 40` M15 bars.
-   - **Minimum R:R Gate:** If the nearest opposing swing gives `< 1.20R`, **reject the entry**.
-   - **Distant / Full Blue-Sky Handling:** If the nearest opposing swing exceeds `MaxTp2R - 0.50` (`3.50R`), or if neither M5 nor M15 has an overhead/underfoot swing ahead of entry, TP1 falls back to `Tp1R = 1.50R`.
-   - When TP1 fills: close **50%** (subject to `CalculatePartialCloseVolume` minimum lot safety) and move SL to **Breakeven + 0.05R**.
-2. **TP2 Runner (Remaining 50%):**
-   - Searches M5 and M15 opposing swings strictly beyond `TP1` whose distance lies within `[max(MinTp2R = 2.20R, tp1R + 0.50R), MaxTp2R = 4.00R]`, picking the nearest qualifying structural level.
+   - **Skips sub-`1.00R` micro-fractals:** Local micro-swings closer than `MinTp1R = 1.00R` are treated as continuation hurdles and skipped rather than rejecting the entry. Picks the nearest M5 swing inside `[1.00R, 1.60R]`.
+   - **M5 Blue-Sky Fallback:** If no M5 swing sits at `>= 1.00R`, searches opposing **M15** swings within `40` M15 bars inside `[1.00R, 1.60R]`.
+   - **Distant / Full Blue-Sky Fallback (`Tp1R = 1.25R`):** If the next qualifying swing exceeds `MaxTp1R = 1.60R` (so it becomes `TP2`) or no swing `>= 1.00R` exists ahead, places `TP1` at `1.25R`.
+   - When TP1 fills: close **50%** (subject to `CalculatePartialCloseVolume` minimum lot safety) and ensure SL is at least **Breakeven + 0.05R**.
+3. **TP2 Runner (Remaining 50%):**
+   - Searches M5 and M15 opposing swings strictly beyond `TP1` whose distance lies within `[max(MinTp2R = 2.00R, tp1R + 0.50R), MaxTp2R = 4.00R]`, picking the nearest qualifying structural level.
    - If none falls in that window, sets hard TP2 at `min(MaxTp2R, max(Tp2R = 3.00R, tp1R + 0.75R))`.
    - Checked prior to TP1 on price spikes so gaps through TP2 close 100% immediately.
-3. **Confirmed-Fractal Trailing & Protection (`TrailMode = ConfirmedFractal`):**
+4. **Confirmed-Fractal Trailing & Protection (`TrailMode = ConfirmedFractal`):**
    - Active after TP1 hits (`TrailAfterTp1Only = true`): on each closed M5 bar, monotonically tighten SL behind newly confirmed raw **Bottom Fractal** `- 0.20 * ATR(14)` (Long) or **Top Fractal** `+ 0.20 * ATR(14)` (Short).
    - **Trend-Flip & Pre-News Protection:** If full M5 `ScalpingMath.Trend` flips opposite (`-direction`), or `ForceFlattenUtc` (`12:00 UTC` / `19:00 ICT`) is reached, exit remaining exposure at market.
 
@@ -99,6 +104,6 @@ A newly confirmed M5 fractal pivot (`+1` or `-1`) triggers an entry **only if al
 
 ## 6. Switching v1 Legacy Mode (A/B Backtesting) & Implementation Reference
 
-- **A/B Testing v1 vs v2:** To reproduce the v1 Run 1 configuration in code or cTrader, call `StrategyConfig.CreateXauUsdM5FtmoV1Legacy()` or set `EntryMode = PacRecoveryArrow`, `TargetSlMode = FixedR`, `M15Mode = StrictTrend`, `H1Mode = FastMediumBias`, `RequireSlowEmaFilter = true`, `MinPrimaryWarmupBars = 600`, `MinEmaGapAtr = 0.25`, `SlBufferAtr = 0.25`, `MinSlAtr = 1.00`, `MaxSlAtr = 2.50`, and `TrailMode = PacOppositeBand`.
+- **A/B Testing v1 vs v2.1:** To reproduce the v1 Run 1 configuration in code or cTrader, call `StrategyConfig.CreateXauUsdM5FtmoV1Legacy()` or set `EntryMode = PacRecoveryArrow`, `TargetSlMode = FixedR`, `M15Mode = StrictTrend`, `H1Mode = FastMediumBias`, `RequireSlowEmaFilter = true`, `RequireDirectionalRawCandle = true`, `MinPrimaryWarmupBars = 600`, `MinEmaGapAtr = 0.25`, `SlBufferAtr = 0.25`, `MinSlAtr = 1.00`, `MaxSlAtr = 2.50`, `Tp1R = 1.50`, `BreakevenTriggerR = 0.0`, and `TrailMode = PacOppositeBand`.
 - **Strategy Engine:** [ScalpingPullback.Strategy/](ScalpingPullback.Strategy/) (`cAlgo.Strategies`) implements `IndicatorTracker`, `PullbackFtmoStrategy`, and `FtmoRiskManager`.
 - **FTMO cBot:** [ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/) (`cAlgo.Robots`) wraps the strategy engine in `ScalpingPullbackFtmoBot` and `FtmoBotCoordinator` with no-lookahead `H1` → `M15` → `M5` closed-bar syncing, tick-normalized structural SL/TP1/TP2 preservation across slippage, restart comment reconciliation (`PositionCommentMetadata`), and structured `FTMO_SUMMARY` / `FTMO_DAILY` audit logs via `FtmoRunAudit`.

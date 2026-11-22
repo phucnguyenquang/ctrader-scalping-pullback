@@ -100,7 +100,7 @@ namespace cAlgo.Robots
         [Parameter("Require Slow EMA 600", Group = "Higher Timeframes & Filters", DefaultValue = false)]
         public bool RequireSlowEmaFilter { get; set; }
 
-        [Parameter("Require Directional Raw Candle", Group = "Higher Timeframes & Filters", DefaultValue = true)]
+        [Parameter("Require Directional Raw Candle", Group = "Higher Timeframes & Filters", DefaultValue = false)]
         public bool RequireDirectionalRawCandle { get; set; }
 
         [Parameter("Require Pullback To PAC", Group = "Higher Timeframes & Filters", DefaultValue = true)]
@@ -162,14 +162,20 @@ namespace cAlgo.Robots
         [Parameter("TP Buffer (ATR)", Group = "Exits & Trailing", DefaultValue = 0.10, MinValue = 0.0)]
         public double TpBufferAtr { get; set; }
 
-        [Parameter("Min Swing TP1 (R)", Group = "Exits & Trailing", DefaultValue = 1.20, MinValue = 0.2)]
+        [Parameter("Min Swing TP1 (R)", Group = "Exits & Trailing", DefaultValue = 1.00, MinValue = 0.2)]
         public double MinTp1R { get; set; }
 
-        [Parameter("TP1 Fallback / Fixed (R)", Group = "Exits & Trailing", DefaultValue = 1.50, MinValue = 0.2)]
+        [Parameter("Max Swing TP1 (R)", Group = "Exits & Trailing", DefaultValue = 1.60, MinValue = 0.5)]
+        public double MaxTp1R { get; set; }
+
+        [Parameter("TP1 Fallback / Fixed (R)", Group = "Exits & Trailing", DefaultValue = 1.25, MinValue = 0.2)]
         public double Tp1R { get; set; }
 
         [Parameter("TP1 Close Fraction", Group = "Exits & Trailing", DefaultValue = 0.50, MinValue = 0.1, MaxValue = 0.95)]
         public double PartialCloseFraction { get; set; }
+
+        [Parameter("Breakeven Trigger (R, 0=TP1 Only)", Group = "Exits & Trailing", DefaultValue = 1.00, MinValue = 0.0)]
+        public double BreakevenTriggerR { get; set; }
 
         [Parameter("Move SL to BE at TP1", Group = "Exits & Trailing", DefaultValue = true)]
         public bool MoveToBreakevenAtTp1 { get; set; }
@@ -177,7 +183,7 @@ namespace cAlgo.Robots
         [Parameter("BE Offset (R)", Group = "Exits & Trailing", DefaultValue = 0.05, MinValue = 0.0)]
         public double BreakevenOffsetR { get; set; }
 
-        [Parameter("Min Swing TP2 (R)", Group = "Exits & Trailing", DefaultValue = 2.20, MinValue = 0.5)]
+        [Parameter("Min Swing TP2 (R)", Group = "Exits & Trailing", DefaultValue = 2.00, MinValue = 0.5)]
         public double MinTp2R { get; set; }
 
         [Parameter("Max Swing TP2 (R)", Group = "Exits & Trailing", DefaultValue = 4.00, MinValue = 1.0)]
@@ -299,7 +305,7 @@ namespace cAlgo.Robots
             _ready = true;
 
             Print(
-                "Started ScalpingPullbackFtmoBot [{0} {1}] Label={2}, Step={3}, Entry={4}, SlTp={5}, M15={6}, H1={7}, Trail={8}, Trading={9}, Seeded M5={10}/M15={11}/H1={12}",
+                "Started ScalpingPullbackFtmoBot [{0} {1}] Label={2}, Step={3}, Entry={4}, SlTp={5}, M15={6}, H1={7}, Trail={8}, SlowEma={9}, DirCandle={10}, SlAtr=[{11:F2},{12:F2}], BeR={13:F2}, Tp1R=[{14:F2},{15:F2}], Trading={16}, Seeded M5={17}/M15={18}/H1={19}",
                 SymbolName,
                 TimeFrame,
                 _effectiveLabel,
@@ -309,6 +315,13 @@ namespace cAlgo.Robots
                 cfg.M15Mode,
                 cfg.H1Mode,
                 cfg.TrailMode,
+                cfg.RequireSlowEmaFilter,
+                cfg.RequireDirectionalRawCandle,
+                cfg.MinSlAtr,
+                cfg.MaxSlAtr,
+                cfg.BreakevenTriggerR,
+                cfg.MinTp1R,
+                cfg.MaxTp1R,
                 EnableTrading,
                 m5History.Count,
                 m15History.Count,
@@ -486,8 +499,10 @@ namespace cAlgo.Robots
                 MaxSlAtr = MaxSlAtr,
                 TpBufferAtr = TpBufferAtr,
                 MinTp1R = MinTp1R,
+                MaxTp1R = MaxTp1R,
                 Tp1R = Tp1R,
                 PartialCloseFraction = PartialCloseFraction,
+                BreakevenTriggerR = BreakevenTriggerR,
                 MoveToBreakevenAtTp1 = MoveToBreakevenAtTp1,
                 BreakevenOffsetR = BreakevenOffsetR,
                 MinTp2R = MinTp2R,

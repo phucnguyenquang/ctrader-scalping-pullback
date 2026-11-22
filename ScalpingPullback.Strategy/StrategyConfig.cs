@@ -27,7 +27,7 @@ namespace cAlgo.Strategies
 
         // Entry quality filters
         public bool RequireSlowEmaFilter { get; set; } = false;
-        public bool RequireDirectionalRawCandle { get; set; } = true;
+        public bool RequireDirectionalRawCandle { get; set; } = false;
         public bool RequirePullbackToPac { get; set; } = true;
         public double MaxPivotBelowMediumEmaAtr { get; set; } = 0.50;
         public double MinEmaGapAtr { get; set; } = 0.20;
@@ -39,12 +39,14 @@ namespace cAlgo.Strategies
         public double MinSlAtr { get; set; } = 0.60;
         public double MaxSlAtr { get; set; } = 2.80;
         public double TpBufferAtr { get; set; } = 0.10;
-        public double MinTp1R { get; set; } = 1.20;
-        public double Tp1R { get; set; } = 1.50;
+        public double MinTp1R { get; set; } = 1.00;
+        public double MaxTp1R { get; set; } = 1.60;
+        public double Tp1R { get; set; } = 1.25;
         public double PartialCloseFraction { get; set; } = 0.50;
+        public double BreakevenTriggerR { get; set; } = 1.00;
         public bool MoveToBreakevenAtTp1 { get; set; } = true;
         public double BreakevenOffsetR { get; set; } = 0.05;
-        public double MinTp2R { get; set; } = 2.20;
+        public double MinTp2R { get; set; } = 2.00;
         public double MaxTp2R { get; set; } = 4.00;
         public double Tp2R { get; set; } = 3.00;
         public int MaxSwingTargetLookbackBars { get; set; } = 60;
@@ -103,10 +105,16 @@ namespace cAlgo.Strategies
                 M15Mode = M15AlignmentMode.StrictTrend,
                 H1Mode = H1AlignmentMode.FastMediumBias,
                 RequireSlowEmaFilter = true,
+                RequireDirectionalRawCandle = true,
                 MinEmaGapAtr = 0.25,
                 SlBufferAtr = 0.25,
                 MinSlAtr = 1.00,
                 MaxSlAtr = 2.50,
+                MinTp1R = 1.20,
+                MaxTp1R = 1.60,
+                Tp1R = 1.50,
+                BreakevenTriggerR = 0.0,
+                MinTp2R = 2.20,
                 TrailMode = TrailingStopMode.PacOppositeBand
             };
         }
@@ -128,17 +136,17 @@ namespace cAlgo.Strategies
                 throw new ArgumentOutOfRangeException(nameof(MaxFractalAgeBars), "Max fractal age bars must be >= 1.");
             if (MaxSwingTargetLookbackBars < 5 || MaxM15SwingTargetLookbackBars < 5)
                 throw new ArgumentOutOfRangeException(nameof(MaxSwingTargetLookbackBars), "Swing target lookback bars must be >= 5.");
-            if (SlBufferAtr < 0 || TpBufferAtr < 0 || MaxPivotBelowMediumEmaAtr < 0 || MinEmaGapAtr < 0)
+            if (SlBufferAtr < 0 || TpBufferAtr < 0 || MaxPivotBelowMediumEmaAtr < 0 || MinEmaGapAtr < 0 || BreakevenTriggerR < 0)
                 throw new ArgumentOutOfRangeException(nameof(SlBufferAtr), "ATR buffer and threshold values must be >= 0.");
             if (MinSlAtr <= 0 || MaxSlAtr < MinSlAtr)
                 throw new ArgumentOutOfRangeException(nameof(MinSlAtr), "Invalid SL ATR bounds.");
-            if (MinTp1R <= 0 || Tp1R <= 0 || Tp2R < Tp1R)
-                throw new ArgumentOutOfRangeException(nameof(Tp1R), "TP2R must be >= TP1R > 0 and MinTp1R > 0.");
+            if (MinTp1R <= 0 || MaxTp1R < MinTp1R || Tp1R <= 0 || Tp2R < Tp1R)
+                throw new ArgumentOutOfRangeException(nameof(Tp1R), "TP2R must be >= TP1R > 0 and MaxTp1R >= MinTp1R > 0.");
             if (MinTp2R <= 0 || MaxTp2R < MinTp2R)
                 throw new ArgumentOutOfRangeException(nameof(MinTp2R), "MaxTp2R must be >= MinTp2R > 0.");
             if (TargetSlMode == TargetSlMode.SwingHighLow &&
-                (MinTp2R < MinTp1R || MaxTp2R < MinTp1R + 0.50 || Tp1R < MinTp1R))
-                throw new ArgumentOutOfRangeException(nameof(MinTp2R), "Swing High/Low target bounds must be consistent with MinTp1R.");
+                (Tp1R < MinTp1R || Tp1R > MaxTp1R || MinTp2R < MinTp1R || MaxTp2R < MaxTp1R + 0.50))
+                throw new ArgumentOutOfRangeException(nameof(MinTp2R), "Swing High/Low target bounds must be consistent with MinTp1R and MaxTp1R.");
             if (PartialCloseFraction <= 0 || PartialCloseFraction >= 1)
                 throw new ArgumentOutOfRangeException(nameof(PartialCloseFraction), "Partial close fraction must be in (0, 1).");
             if (BaseRiskPercent <= 0 || BaseRiskPercent > 2.0)

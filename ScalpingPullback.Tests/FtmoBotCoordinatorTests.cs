@@ -167,11 +167,14 @@ public class FtmoBotCoordinatorTests
             M15Mode = M15AlignmentMode.StrictTrend,
             H1Mode = H1AlignmentMode.FastMediumBias,
             RequireSlowEmaFilter = true,
+            RequireDirectionalRawCandle = true,
             MaxExtensionAtr = 3.0,
             MinEmaGapAtr = 0.10,
             SlBufferAtr = 0.25,
             MinSlAtr = 1.00,
             MaxSlAtr = 2.50,
+            Tp1R = 1.50,
+            BreakevenTriggerR = 0.0,
             TrailMode = TrailingStopMode.PacOppositeBand,
             InitialAccountBalance = 100000.0
         };
@@ -1005,7 +1008,26 @@ public class FtmoBotCoordinatorTests
         Assert.Equal(expectedTp1, active.TakeProfit1, 6);
         Assert.Equal(expectedTp2, active.TakeProfit2, 6);
 
-        // Hit TP1 -> partial close + BE
+        // Standalone +1.00R breakeven triggers ModifySl before TP1 is hit
+        double beTriggerPrice = active.EntryPrice + active.RiskDistance * cfg.BreakevenTriggerR + 0.05;
+        Assert.True(beTriggerPrice < expectedTp1);
+        DateTime earlyBeUtc = entryCloseUtc.AddMinutes(1);
+        coordinator.ProcessTickOrTimer(earlyBeUtc, new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100250.0,
+            FreeMargin = 100000.0,
+            Bid = beTriggerPrice,
+            Ask = beTriggerPrice + 0.25,
+            IsMarketOpen = true
+        }, spec);
+        Assert.False(coordinator.ActivePosition!.Tp1Hit);
+        Assert.DoesNotContain(gateway.Calls, c => c.Kind == "ClosePartial");
+        double expectedBeSl = BarFeedHelper.NormalizeStopLoss(1, active.EntryPrice + active.RiskDistance * cfg.BreakevenOffsetR, spec.TickSize);
+        var beModifyCall = Assert.Single(gateway.Calls, c => c.Kind == "ModifySl");
+        Assert.Equal(expectedBeSl, beModifyCall.StopLoss!.Value, 6);
+
+        // Hit TP1 -> partial close 50% without a duplicate BE ModifySl
         DateTime tp1Utc = entryCloseUtc.AddMinutes(2);
         coordinator.ProcessTickOrTimer(tp1Utc, new MarketAccountState
         {
@@ -1018,6 +1040,7 @@ public class FtmoBotCoordinatorTests
         }, spec);
         Assert.True(coordinator.ActivePosition!.Tp1Hit);
         Assert.Single(gateway.Calls, c => c.Kind == "ClosePartial");
+        Assert.Single(gateway.Calls, c => c.Kind == "ModifySl");
 
         // Form a higher confirmed M5 Bottom Fractal at 2637.5 -> ConfirmedFractal trails SL upward above BE
         DateTime nextOpen = confirmBar.TimeUtc.AddMinutes(5);

@@ -210,6 +210,42 @@ namespace cAlgo.Strategies
                 };
             }
 
+            if (!position.Tp1Hit && _config.BreakevenTriggerR > 0 && position.RiskDistance > 0)
+            {
+                double beTrigger = position.EntryPrice + dir * position.RiskDistance * _config.BreakevenTriggerR;
+                if (HasReachedTarget(dir, currentPrice, beTrigger))
+                {
+                    double beStop = position.EntryPrice + dir * position.RiskDistance * _config.BreakevenOffsetR;
+                    if (!_config.TrailAfterTp1Only && _config.TrailMode != TrailingStopMode.None)
+                    {
+                        double trailCandidate = ComputeTrailingCandidate(dir, m5);
+                        if (!double.IsNaN(trailCandidate) &&
+                            (dir == 1 ? trailCandidate < currentPrice : trailCandidate > currentPrice) &&
+                            IsMoreProtective(dir, trailCandidate, beStop) &&
+                            IsMoreProtective(dir, trailCandidate, position.CurrentStopLoss))
+                        {
+                            return new PositionAction
+                            {
+                                Action = PositionActionType.UpdateStopLoss,
+                                NewStopLoss = trailCandidate,
+                                Reason = "Trail runner stop loss"
+                            };
+                        }
+                    }
+
+                    bool validSide = dir == 1 ? beStop < currentPrice : beStop > currentPrice;
+                    if (validSide && IsMoreProtective(dir, beStop, position.CurrentStopLoss))
+                    {
+                        return new PositionAction
+                        {
+                            Action = PositionActionType.UpdateStopLoss,
+                            NewStopLoss = beStop,
+                            Reason = "Breakeven trigger reached: move SL to breakeven"
+                        };
+                    }
+                }
+            }
+
             if (_config.TrailMode != TrailingStopMode.None && (!_config.TrailAfterTp1Only || position.Tp1Hit))
             {
                 double candidate = ComputeTrailingCandidate(dir, m5);
@@ -464,22 +500,14 @@ namespace cAlgo.Strategies
                 ? CollectTargetPrices(m15, dir, _config.MaxM15SwingTargetLookbackBars, entryPrice, tpBuffer)
                 : new List<double>();
 
-            double maxDirectTp1R = Math.Max(_config.MinTp1R, _config.MaxTp2R - 0.50);
-            if (m5Targets.Count > 0)
+            if (TryFindTargetInTp1Range(m5Targets, entryPrice, slDistance, out double m5Tp1, out bool hadM5SwingAtOrAboveMinR))
             {
-                if (!TrySelectTp1(m5Targets[0], "Nearest swing target", dir, entryPrice, slDistance, maxDirectTp1R, out tp1, out rejectReason))
-                {
-                    tp2 = double.NaN;
-                    return false;
-                }
+                tp1 = m5Tp1;
             }
-            else if (m15Targets.Count > 0)
+            else if (!hadM5SwingAtOrAboveMinR &&
+                     TryFindTargetInTp1Range(m15Targets, entryPrice, slDistance, out double m15Tp1, out _))
             {
-                if (!TrySelectTp1(m15Targets[0], "Nearest M15 swing target", dir, entryPrice, slDistance, maxDirectTp1R, out tp1, out rejectReason))
-                {
-                    tp2 = double.NaN;
-                    return false;
-                }
+                tp1 = m15Tp1;
             }
             else
             {
@@ -509,29 +537,35 @@ namespace cAlgo.Strategies
             return true;
         }
 
-        private bool TrySelectTp1(
-            double nearestTarget,
-            string prefix,
-            int dir,
+        private bool TryFindTargetInTp1Range(
+            List<double> targets,
             double entryPrice,
             double slDistance,
-            double maxDirectTp1R,
-            out double tp1,
-            out string rejectReason)
+            out double target,
+            out bool hadSwingAtOrAboveMinR)
         {
-            double nearestR = Math.Abs(nearestTarget - entryPrice) / slDistance;
-            if (nearestR < _config.MinTp1R)
+            const double epsilon = 1e-9;
+            for (int i = 0; i < targets.Count; i++)
             {
-                tp1 = double.NaN;
-                rejectReason = $"{prefix} {nearestR:F2}R below min {_config.MinTp1R:F2}R";
+                double candidate = targets[i];
+                double r = Math.Abs(candidate - entryPrice) / slDistance;
+                if (r < _config.MinTp1R - epsilon)
+                    continue;
+
+                hadSwingAtOrAboveMinR = true;
+                if (r <= _config.MaxTp1R + epsilon)
+                {
+                    target = candidate;
+                    return true;
+                }
+
+                target = double.NaN;
                 return false;
             }
 
-            tp1 = nearestR <= maxDirectTp1R
-                ? nearestTarget
-                : entryPrice + dir * slDistance * _config.Tp1R;
-            rejectReason = null;
-            return true;
+            hadSwingAtOrAboveMinR = false;
+            target = double.NaN;
+            return false;
         }
 
         private static List<double> CollectTargetPrices(
