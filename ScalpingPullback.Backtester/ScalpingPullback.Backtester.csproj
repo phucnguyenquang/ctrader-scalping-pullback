@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ScalpingPullback.FtmoBot/FtmoBotModels.cs" Link="FtmoBotModels.cs" />
+    <Compile Include="../ScalpingPullback.FtmoBot/FtmoRunAudit.cs" Link="FtmoRunAudit.cs" />
+    <Compile Include="../ScalpingPullback.FtmoBot/FtmoBotCoordinator.cs" Link="FtmoBotCoordinator.cs" />
+    <Compile Include="PresetSerializer.cs" />
+    <Compile Include="CsvBarLoader.cs" />
+    <Compile Include="SimulationModels.cs" />
+    <Compile Include="SimulatedBrokerGateway.cs" />
+    <Compile Include="BacktestEngine.cs" />
+    <Compile Include="FtmoChallengeEvaluator.cs" />
+    <Compile Include="OptimizationRunner.cs" />
+    <Compile Include="Program.cs" />
+    <ProjectReference Include="../ScalpingPullback.Strategy/ScalpingPullback.Strategy.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,6 @@
-# Scalping PullBack FTMO Strategy v2.1 (XAUUSD M5 — Fractal Swing Pullback)
+# Scalping PullBack FTMO Strategy v2.2 (Fractal Swing Pullback & M15 Uncapped Runner)
 
-This document defines the **v2.1 Fractal Swing Pullback** trading strategy built on **Scalping PullBack Tool R1.1** ([ScalpingPullback.algo.cs](ScalpingPullback.algo.cs) and [Shared/ScalpingMath.cs](Shared/ScalpingMath.cs)), designed specifically to pass the **FTMO 2-Step Challenge** while avoiding US-session news volatility.
+This document defines the **v2.2** FTMO trading strategy built on **Scalping PullBack Tool R1.1** ([ScalpingPullback.algo.cs](ScalpingPullback.algo.cs) and [Shared/ScalpingMath.cs](Shared/ScalpingMath.cs)), designed specifically to pass the **FTMO 2-Step Challenge** while avoiding US-session news volatility. All **v2.1 `XAUUSD M5` Fractal Swing Pullback** defaults are preserved intact; v2.2 adds backward-compatible opt-ins (`FastEma` trailing, optional `EnableTp1Partial`/`EnableHardTp2`, `EnableWeekendFlatten`, and dynamic `TimeFrame`) powering the validated **M15 Uncapped Runner** presets (`v2.2_m15_intraday_ftmo.cbotset`, `v2.2_m15_swing_ftmo.cbotset`).
 
 The earlier **v1 PAC Recovery Arrow** rules remain selectable via configuration (`EntryMode = PacRecoveryArrow`, `TargetSlMode = FixedR`) for head-to-head A/B backtesting.
 
@@ -110,16 +110,19 @@ A newly confirmed M5 fractal pivot (`+1` or `-1`) triggers an entry **only if al
 
 ---
 
-## 7. Presets & Empirical Validation Findings (Runs 1–5)
+## 7. Presets & Empirical Validation Findings (Runs 1–5 & 12-Month Optimization)
 
 ### Ready-to-Load cTrader Presets (`ScalpingPullback.FtmoBot/presets/`)
-- [v2.1_defaults.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_defaults.cbotset) — Pure v2.1 C# defaults (`SlowEma = False`, `DirCandle = False`, `SlAtr = [0.60, 2.80]`, `Trail = ConfirmedFractal`).
-- [v2.1_run3_hybrid.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_run3_hybrid.cbotset) — Run 3 winning hybrid (`+4.76%`, PF `1.63` on Oct–Nov): v2.1 TP1/BE + `SlowEma = True`, `DirCandle = True`, `SlBuffer = 0.25`, `SlAtr = [1.00, 2.50]`, `Trail = PacOppositeBand`.
-- [v2.1_multimonth_optimal.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_multimonth_optimal.cbotset) — Run 3 hybrid with `StopOnChallengeTargetReached = False` for uninterrupted multi-month testing.
-- [v1_legacy_pac_arrows.cbotset](ScalpingPullback.FtmoBot/presets/v1_legacy_pac_arrows.cbotset) — Run 1 v1 PAC-recovery baseline (`PacRecoveryArrow` + `FixedR`).
+- [v2.2_m15_intraday_ftmo.cbotset](ScalpingPullback.FtmoBot/presets/v2.2_m15_intraday_ftmo.cbotset) — **Primary Recommended (`XAUUSD M15`)**: `PacRecoveryArrow + FixedR + H1 FastMediumBias + FastEma Trail`, uncapped runner (`EnableTp1Partial = False`, `EnableHardTp2 = False`, `BreakevenTriggerR = 0`), `00:00–20:00 UTC` entries with daily `20:00 UTC` flatten (zero overnight/swap/weekend exposure).
+- [v2.2_m15_swing_ftmo.cbotset](ScalpingPullback.FtmoBot/presets/v2.2_m15_swing_ftmo.cbotset) — **Alternative (`XAUUSD M15`)**: same M15 uncapped `FastEma` runner architecture holding intraday/multi-day trends Monday–Friday with `EnableWeekendFlatten = True` (`20:00 UTC` Friday close).
+- [v2.1_defaults.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_defaults.cbotset) — Pure v2.1 C# defaults on `M5` (`SlowEma = False`, `DirCandle = False`, `SlAtr = [0.60, 2.80]`, `Trail = ConfirmedFractal`).
+- [v2.1_run3_hybrid.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_run3_hybrid.cbotset) — Run 3 `M5` hybrid (`+4.76%`, PF `1.63` on Oct–Nov): v2.1 TP1/BE + `SlowEma = True`, `DirCandle = True`, `SlBuffer = 0.25`, `SlAtr = [1.00, 2.50]`, `Trail = PacOppositeBand`.
+- [v2.1_multimonth_optimal.cbotset](ScalpingPullback.FtmoBot/presets/v2.1_multimonth_optimal.cbotset) — Run 3 `M5` hybrid with `StopOnChallengeTargetReached = False` for uninterrupted multi-month testing.
+- [v1_legacy_pac_arrows.cbotset](ScalpingPullback.FtmoBot/presets/v1_legacy_pac_arrows.cbotset) — Run 1 `M5` v1 PAC-recovery baseline (`PacRecoveryArrow` + `FixedR`).
 
-### Cross-Regime Findings Guiding Phase 3
-- **Entry & SL Quality Filters (`SlowEma = True`, `DirCandle = True`, `SlBuffer = 0.25`, `MinSlAtr = 1.00`):** Directly outperformed relaxed v2.1 defaults in A/B testing (`+4.76%` PF `1.63` vs `-0.72%` PF `0.95`), avoiding wick stop-outs (`< $6` stops went `0W/8L` in Run 5) and daily tilt lockouts.
-- **Session Chop vs. London Liquidity (`Runs 3 & 5`):** `03:00–05:59 UTC` (`10:00–12:59 ICT`) lost **`-$8,715.56`** combined (`1W/19L` in Jun–Jul chop, `-$638.84` in Oct–Nov), whereas **`06:00–09:59 UTC` (`13:00–16:59 ICT`)** was profitable in both regimes (**`+$5,926.20`** combined: `+$916` in Jun–Jul, `+$5,010` in Oct–Nov).
-- **Macro H1 Protection (`H1Mode = FastMediumBias`):** With `H1Mode = Off` during Gold's `$4,483 → $3,582` bear leg, counter-macro Longs went **`3W/16L` (`-$4,860.89`)** across Runs 3 & 5.
-- **Next Validation:** Code defaults remain on v2.1 until a 6–12 month `m1BarsFromServer` backtest covering both bull and bear Gold regimes validates **`SessionStartHourUtc = 6` + `H1Mode = FastMediumBias`** before updating code defaults.
+### v2.2 Upgrade (`XAUUSD M15` Uncapped-Runner Support)
+Over the full 12-month FTMO `XAUUSD` dataset (`2025-11-21` to `2026-11-21`, spanning `\$4,000`–`\$5,598` Gold bull and bear swings), all `288` tested `M5` presets failed cross-regime validation (best Train PF `0.87`) due to `~\$0.70/oz` spread+commission friction on tight `M5` stops (`10–14%` of `1R`) and early TP1/BE capping. Moving execution to `M15` with uncapped trailing unlocks cross-regime profitability while keeping all `M5` v2.1 code defaults intact:
+
+- **Dynamic Chart TimeFrame:** When `EnforceXauUsdM5 = False`, `ScalpingPullbackFtmoBot` supports `M15` (plus `M30`, `H1`, `H4`) directly, skips redundant `M15` HTF loading when `M15Mode = Off`, and loads `H1` (`H1Mode = FastMediumBias`) cleanly.
+- **Uncapped Runner Controls:** `EnableTp1Partial` (`True` default for v2.1), `EnableHardTp2` (`True` default for v2.1), and `TrailingStopMode.FastEma` (`FastEma(89) ∓ SlBufferAtr * ATR`) allow pure trend-following runners without early partial exits or fixed TP2 ceilings; disabled broker TP2 sends `null` instead of `NaN`.
+- **Weekend Gap Protection:** `EnableWeekendFlatten` (`False` default for v2.1) + `WeekendFlattenUtc` (`20:00 UTC` default) blocks Friday late entries and flattens open positions before weekend gaps.

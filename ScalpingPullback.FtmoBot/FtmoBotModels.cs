@@ -83,12 +83,14 @@ namespace cAlgo.Robots
 
         public string Encode()
         {
+            double tp1Out = IsPositiveFinite(TakeProfit1) ? TakeProfit1 : 0.0;
+            double tp2Out = IsPositiveFinite(TakeProfit2) ? TakeProfit2 : 0.0;
             return string.Format(
                 CultureInfo.InvariantCulture,
                 "SL={0:G17}|TP1={1:G17}|TP2={2:G17}|V0={3:G17}",
                 InitialStopLoss,
-                TakeProfit1,
-                TakeProfit2,
+                tp1Out,
+                tp2Out,
                 InitialVolumeUnits);
         }
 
@@ -132,14 +134,14 @@ namespace cAlgo.Robots
                 }
             }
 
-            if (!IsPositiveFinite(sl) || !IsPositiveFinite(tp1) || !IsPositiveFinite(tp2) || !IsPositiveFinite(v0))
+            if (!IsPositiveFinite(sl) || !IsNonNegativeFinite(tp1) || !IsNonNegativeFinite(tp2) || !IsPositiveFinite(v0))
                 return false;
 
             metadata = new PositionCommentMetadata
             {
                 InitialStopLoss = sl,
-                TakeProfit1 = tp1,
-                TakeProfit2 = tp2,
+                TakeProfit1 = tp1 > 0 ? tp1 : double.NaN,
+                TakeProfit2 = tp2 > 0 ? tp2 : double.NaN,
                 InitialVolumeUnits = v0
             };
             return true;
@@ -148,6 +150,11 @@ namespace cAlgo.Robots
         private static bool IsPositiveFinite(double value)
         {
             return double.IsFinite(value) && value > 0;
+        }
+
+        private static bool IsNonNegativeFinite(double value)
+        {
+            return double.IsFinite(value) && value >= 0;
         }
     }
 

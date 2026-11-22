@@ -127,7 +127,8 @@ namespace cAlgo.Strategies
         None = 0,
         PacOppositeBand = 1,
         ConfirmedFractal = 2,
-        TightestOfPacAndFractal = 3
+        TightestOfPacAndFractal = 3,
+        FastEma = 4
     }
 
     /// <summary>Describes an entry evaluation outcome on a closed M5 bar.</summary>

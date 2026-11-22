@@ -42,10 +42,12 @@ namespace cAlgo.Strategies
         public double MinTp1R { get; set; } = 1.00;
         public double MaxTp1R { get; set; } = 1.60;
         public double Tp1R { get; set; } = 1.25;
+        public bool EnableTp1Partial { get; set; } = true;
         public double PartialCloseFraction { get; set; } = 0.50;
         public double BreakevenTriggerR { get; set; } = 1.00;
         public bool MoveToBreakevenAtTp1 { get; set; } = true;
         public double BreakevenOffsetR { get; set; } = 0.05;
+        public bool EnableHardTp2 { get; set; } = true;
         public double MinTp2R { get; set; } = 2.00;
         public double MaxTp2R { get; set; } = 4.00;
         public double Tp2R { get; set; } = 3.00;
@@ -59,6 +61,8 @@ namespace cAlgo.Strategies
         public TimeSpan SessionStartUtc { get; set; } = TimeSpan.FromHours(2);
         public TimeSpan SessionEndUtc { get; set; } = TimeSpan.FromHours(10);
         public TimeSpan? ForceFlattenUtc { get; set; } = TimeSpan.FromHours(12);
+        public bool EnableWeekendFlatten { get; set; } = false;
+        public TimeSpan WeekendFlattenUtc { get; set; } = TimeSpan.FromHours(20);
         public double MaxSpreadPrice { get; set; } = 0.60;
         public double MaxSpreadToAtrRatio { get; set; } = 0.25;
         public int CooldownBarsAfterClose { get; set; } = 2;
@@ -149,6 +153,8 @@ namespace cAlgo.Strategies
                 throw new ArgumentOutOfRangeException(nameof(MinTp2R), "Swing High/Low target bounds must be consistent with MinTp1R and MaxTp1R.");
             if (PartialCloseFraction <= 0 || PartialCloseFraction >= 1)
                 throw new ArgumentOutOfRangeException(nameof(PartialCloseFraction), "Partial close fraction must be in (0, 1).");
+            if (WeekendFlattenUtc < TimeSpan.Zero || WeekendFlattenUtc >= TimeSpan.FromHours(24))
+                throw new ArgumentOutOfRangeException(nameof(WeekendFlattenUtc), "Weekend flatten UTC time must be in [00:00, 24:00).");
             if (BaseRiskPercent <= 0 || BaseRiskPercent > 2.0)
                 throw new ArgumentOutOfRangeException(nameof(BaseRiskPercent), "Base risk percent must be in (0, 2.0].");
             if (InternalDailyLossLimitPct <= 0 || InternalDailyLossLimitPct >= 5.0)

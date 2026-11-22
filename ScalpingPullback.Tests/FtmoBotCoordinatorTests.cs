@@ -1115,4 +1115,113 @@ public class FtmoBotCoordinatorTests
         Assert.Equal("FractalPullback", summary.EntryMode);
         Assert.Equal("SwingHighLow", summary.TargetSlMode);
     }
+
+    [Fact]
+    public void PositionCommentMetadataRoundTripsDisabledTargetsAndCoordinatorSendsNullBrokerTp2()
+    {
+        var disabledMeta = new PositionCommentMetadata
+        {
+            InitialStopLoss = 4085.25,
+            TakeProfit1 = double.NaN,
+            TakeProfit2 = double.NaN,
+            InitialVolumeUnits = 15
+        };
+        string encoded = disabledMeta.Encode();
+        Assert.Contains("TP1=0|TP2=0", encoded, StringComparison.Ordinal);
+        Assert.True(PositionCommentMetadata.TryParse(encoded, out PositionCommentMetadata decoded));
+        Assert.Equal(4085.25, decoded.InitialStopLoss, 6);
+        Assert.True(double.IsNaN(decoded.TakeProfit1));
+        Assert.True(double.IsNaN(decoded.TakeProfit2));
+        Assert.Equal(15, decoded.InitialVolumeUnits, 6);
+        Assert.False(PositionCommentMetadata.TryParse("SL=4085.25|TP1=-1|TP2=0|V0=15", out _));
+        Assert.False(PositionCommentMetadata.TryParse("SL=4085.25|V0=15", out _));
+
+        // Friday 2026-11-20 19:00 UTC signal (prior to weekend flatten 20:00Z)
+        DateTime signalCloseUtc = new DateTime(2026, 11, 20, 19, 0, 0, DateTimeKind.Utc);
+        (List<BarData> h1, _, List<BarData> m5Hist, BarData[] warmupTriggers, BarData recoveryBar) =
+            BuildAlignedLongPullbackScenario(signalCloseUtc);
+
+        StrategyConfig cfg = CreateFastTestConfig();
+        cfg.M15Mode = M15AlignmentMode.Off;
+        cfg.EnableTp1Partial = false;
+        cfg.EnableHardTp2 = false;
+        cfg.TrailAfterTp1Only = true;
+        cfg.TrailMode = TrailingStopMode.FastEma;
+        cfg.SessionStartUtc = TimeSpan.FromHours(0);
+        cfg.SessionEndUtc = TimeSpan.FromHours(20);
+        cfg.ForceFlattenUtc = null;
+        cfg.EnableWeekendFlatten = true;
+        cfg.WeekendFlattenUtc = TimeSpan.FromHours(20);
+
+        var gateway = new FakeExecutionGateway();
+        var coordinator = new FtmoBotCoordinator(cfg, gateway);
+        gateway.CoordinatorToNotify = coordinator;
+        gateway.SynchronousCloseOnFull = true;
+        BrokerSymbolSpec spec = CreateXauUsdSpec();
+
+        coordinator.SeedHistory(m5Hist, null, h1);
+        foreach (BarData b in warmupTriggers)
+        {
+            coordinator.ProcessClosedM5Bar(b, b.TimeUtc.AddMinutes(5), new MarketAccountState
+            {
+                Balance = 100000.0,
+                Equity = 100000.0,
+                FreeMargin = 100000.0,
+                Bid = b.Close,
+                Ask = b.Close + 0.25,
+                IsMarketOpen = true
+            }, spec);
+        }
+
+        coordinator.ProcessClosedM5Bar(recoveryBar, signalCloseUtc, new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100000.0,
+            FreeMargin = 100000.0,
+            Bid = recoveryBar.Close,
+            Ask = recoveryBar.Close + 0.25,
+            IsMarketOpen = true
+        }, spec);
+
+        Assert.NotNull(coordinator.ActivePositionId);
+        Assert.True(double.IsNaN(coordinator.ActivePosition!.TakeProfit1));
+        Assert.True(double.IsNaN(coordinator.ActivePosition.TakeProfit2));
+        var openCall = Assert.Single(gateway.Calls, c => c.Kind == "Open");
+        Assert.Null(openCall.TakeProfit);
+
+        // Rising bar pushes FastEma trail higher -> ModifySl must receive TakeProfit == null (never NaN)
+        DateTime nextClose = signalCloseUtc.AddMinutes(5);
+        var surgeBar = new BarData(signalCloseUtc, 2653.5, 2662.0, 2653.0, 2661.0);
+        coordinator.ProcessClosedM5Bar(surgeBar, nextClose, new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100400.0,
+            FreeMargin = 100000.0,
+            Bid = 2661.0,
+            Ask = 2661.25,
+            IsMarketOpen = true
+        }, spec);
+
+        var modCalls = gateway.Calls.FindAll(c => c.Kind == "ModifySl");
+        Assert.NotEmpty(modCalls);
+        Assert.All(modCalls, m => Assert.Null(m.TakeProfit));
+        Assert.DoesNotContain(gateway.Calls, c => c.Kind == "ClosePartial");
+
+        // Friday 20:00Z triggers weekend flatten
+        DateTime fri2000 = new DateTime(2026, 11, 20, 20, 0, 0, DateTimeKind.Utc);
+        gateway.SynchronousCloseUtc = fri2000;
+        coordinator.ProcessTickOrTimer(fri2000, new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100400.0,
+            FreeMargin = 100000.0,
+            Bid = 2660.0,
+            Ask = 2660.25,
+            IsMarketOpen = true
+        }, spec);
+
+        Assert.Null(coordinator.ActivePositionId);
+        var closeCall = Assert.Single(gateway.Calls, c => c.Kind == "CloseFull");
+        Assert.Equal("Weekend flatten time reached", closeCall.Reason);
+    }
 }

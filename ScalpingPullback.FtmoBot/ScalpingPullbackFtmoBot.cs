@@ -74,6 +74,12 @@ namespace cAlgo.Robots
         [Parameter("Force Flatten Hour UTC", Group = "Session & Execution", DefaultValue = 12, MinValue = 0, MaxValue = 23)]
         public int ForceFlattenHourUtc { get; set; }
 
+        [Parameter("Enable Weekend Flatten", Group = "Session & Execution", DefaultValue = false)]
+        public bool EnableWeekendFlatten { get; set; }
+
+        [Parameter("Weekend Flatten Hour UTC", Group = "Session & Execution", DefaultValue = 20, MinValue = 0, MaxValue = 23)]
+        public int WeekendFlattenHourUtc { get; set; }
+
         [Parameter("Max Spread Price", Group = "Session & Execution", DefaultValue = 0.60, MinValue = 0.0)]
         public double MaxSpreadPrice { get; set; }
 
@@ -171,6 +177,9 @@ namespace cAlgo.Robots
         [Parameter("TP1 Fallback / Fixed (R)", Group = "Exits & Trailing", DefaultValue = 1.25, MinValue = 0.2)]
         public double Tp1R { get; set; }
 
+        [Parameter("Enable TP1 Partial", Group = "Exits & Trailing", DefaultValue = true)]
+        public bool EnableTp1Partial { get; set; }
+
         [Parameter("TP1 Close Fraction", Group = "Exits & Trailing", DefaultValue = 0.50, MinValue = 0.1, MaxValue = 0.95)]
         public double PartialCloseFraction { get; set; }
 
@@ -182,6 +191,9 @@ namespace cAlgo.Robots
 
         [Parameter("BE Offset (R)", Group = "Exits & Trailing", DefaultValue = 0.05, MinValue = 0.0)]
         public double BreakevenOffsetR { get; set; }
+
+        [Parameter("Enable Hard TP2", Group = "Exits & Trailing", DefaultValue = true)]
+        public bool EnableHardTp2 { get; set; }
 
         [Parameter("Min Swing TP2 (R)", Group = "Exits & Trailing", DefaultValue = 2.00, MinValue = 0.5)]
         public double MinTp2R { get; set; }
@@ -214,6 +226,7 @@ namespace cAlgo.Robots
         private FtmoBotCoordinator _coordinator;
         private Bars _m15Bars;
         private Bars _h1Bars;
+        private TimeSpan _primaryDuration;
         private int _nextH1Index;
         private int _nextM15Index;
         private int _nextM5Index;
@@ -229,6 +242,13 @@ namespace cAlgo.Robots
                 (TimeFrame != TimeFrame.Minute5 || !SymbolName.StartsWith("XAUUSD", StringComparison.OrdinalIgnoreCase)))
             {
                 Print("STARTUP REJECTED: Attach ScalpingPullbackFtmoBot to an XAUUSD M5 chart (or disable EnforceXauUsdM5).");
+                Stop();
+                return;
+            }
+
+            if (!TryResolveTimeFrameDuration(TimeFrame, out _primaryDuration))
+            {
+                Print("STARTUP REJECTED: Unsupported chart timeframe {0}. Supported: M5, M15, M30, H1, H4.", TimeFrame);
                 Stop();
                 return;
             }
@@ -261,14 +281,19 @@ namespace cAlgo.Robots
                 return;
             }
 
-            _m15Bars = MarketData.GetBars(TimeFrame.Minute15);
-            _h1Bars = MarketData.GetBars(TimeFrame.Hour);
+            bool needM15 = cfg.M15Mode != M15AlignmentMode.Off || cfg.TargetSlMode == TargetSlMode.SwingHighLow;
+            bool needH1 = cfg.H1Mode != H1AlignmentMode.Off;
+
+            _m15Bars = needM15 ? MarketData.GetBars(TimeFrame.Minute15) : null;
+            _h1Bars = needH1 ? MarketData.GetBars(TimeFrame.Hour) : null;
 
             int m5Required = Math.Max(cfg.MinPrimaryWarmupBars, cfg.RequireSlowEmaFilter ? cfg.SlowEmaLength : cfg.MediumEmaLength) + 100;
             int htfRequired = Math.Max(cfg.MinHtfWarmupBars, cfg.MediumEmaLength) + 100;
             LoadHistory(Bars, m5Required);
-            LoadHistory(_m15Bars, htfRequired);
-            LoadHistory(_h1Bars, htfRequired);
+            if (_m15Bars != null)
+                LoadHistory(_m15Bars, htfRequired);
+            if (_h1Bars != null)
+                LoadHistory(_h1Bars, htfRequired);
 
             _coordinator = new FtmoBotCoordinator(
                 cfg,
@@ -279,9 +304,13 @@ namespace cAlgo.Robots
                 brokerTp2GracePeriod: TimeSpan.FromSeconds(2));
 
             DateTime utcNow = UtcNow();
-            List<BarData> h1History = CollectClosedBars(_h1Bars, TimeSpan.FromHours(1), utcNow, out _nextH1Index);
-            List<BarData> m15History = CollectClosedBars(_m15Bars, TimeSpan.FromMinutes(15), utcNow, out _nextM15Index);
-            List<BarData> m5History = CollectClosedBars(Bars, TimeSpan.FromMinutes(5), utcNow, out _nextM5Index);
+            List<BarData> h1History = _h1Bars != null
+                ? CollectClosedBars(_h1Bars, TimeSpan.FromHours(1), utcNow, out _nextH1Index)
+                : new List<BarData>();
+            List<BarData> m15History = _m15Bars != null
+                ? CollectClosedBars(_m15Bars, TimeSpan.FromMinutes(15), utcNow, out _nextM15Index)
+                : new List<BarData>();
+            List<BarData> m5History = CollectClosedBars(Bars, _primaryDuration, utcNow, out _nextM5Index);
             _coordinator.SeedHistory(m5History, m15History, h1History);
 
             if (owned.Length == 1)
@@ -305,7 +334,7 @@ namespace cAlgo.Robots
             _ready = true;
 
             Print(
-                "Started ScalpingPullbackFtmoBot [{0} {1}] Label={2}, Step={3}, Entry={4}, SlTp={5}, M15={6}, H1={7}, Trail={8}, SlowEma={9}, DirCandle={10}, SlAtr=[{11:F2},{12:F2}], BeR={13:F2}, Tp1R=[{14:F2},{15:F2}], Trading={16}, Seeded M5={17}/M15={18}/H1={19}",
+                "Started ScalpingPullbackFtmoBot [{0} {1}] Label={2}, Step={3}, Entry={4}, SlTp={5}, M15={6}, H1={7}, Trail={8}, SlowEma={9}, DirCandle={10}, SlAtr=[{11:F2},{12:F2}], BeR={13:F2}, Tp1En={14}, Tp2En={15}, WkndFlat={16}({17:00}Z), Trading={18}, Seeded Primary={19}/M15={20}/H1={21}",
                 SymbolName,
                 TimeFrame,
                 _effectiveLabel,
@@ -320,8 +349,10 @@ namespace cAlgo.Robots
                 cfg.MinSlAtr,
                 cfg.MaxSlAtr,
                 cfg.BreakevenTriggerR,
-                cfg.MinTp1R,
-                cfg.MaxTp1R,
+                cfg.EnableTp1Partial,
+                cfg.EnableHardTp2,
+                cfg.EnableWeekendFlatten,
+                cfg.WeekendFlattenUtc.Hours,
                 EnableTrading,
                 m5History.Count,
                 m15History.Count,
@@ -419,31 +450,36 @@ namespace cAlgo.Robots
 
         private void SyncClosedHigherTimeframes(DateTime utcNow)
         {
-            TimeSpan h1Duration = TimeSpan.FromHours(1);
-            while (_nextH1Index < _h1Bars.Count &&
-                   BarFeedHelper.IsBarClosed(_nextH1Index, _h1Bars.Count, _h1Bars.OpenTimes[_nextH1Index], h1Duration, utcNow))
+            if (_h1Bars != null)
             {
-                _coordinator.FeedClosedH1Bar(ToBarData(_h1Bars, _nextH1Index));
-                _nextH1Index++;
+                TimeSpan h1Duration = TimeSpan.FromHours(1);
+                while (_nextH1Index < _h1Bars.Count &&
+                       BarFeedHelper.IsBarClosed(_nextH1Index, _h1Bars.Count, _h1Bars.OpenTimes[_nextH1Index], h1Duration, utcNow))
+                {
+                    _coordinator.FeedClosedH1Bar(ToBarData(_h1Bars, _nextH1Index));
+                    _nextH1Index++;
+                }
             }
 
-            TimeSpan m15Duration = TimeSpan.FromMinutes(15);
-            while (_nextM15Index < _m15Bars.Count &&
-                   BarFeedHelper.IsBarClosed(_nextM15Index, _m15Bars.Count, _m15Bars.OpenTimes[_nextM15Index], m15Duration, utcNow))
+            if (_m15Bars != null)
             {
-                _coordinator.FeedClosedM15Bar(ToBarData(_m15Bars, _nextM15Index));
-                _nextM15Index++;
+                TimeSpan m15Duration = TimeSpan.FromMinutes(15);
+                while (_nextM15Index < _m15Bars.Count &&
+                       BarFeedHelper.IsBarClosed(_nextM15Index, _m15Bars.Count, _m15Bars.OpenTimes[_nextM15Index], m15Duration, utcNow))
+                {
+                    _coordinator.FeedClosedM15Bar(ToBarData(_m15Bars, _nextM15Index));
+                    _nextM15Index++;
+                }
             }
         }
 
         private void SyncClosedM5(DateTime utcNow)
         {
-            TimeSpan m5Duration = TimeSpan.FromMinutes(5);
             MarketAccountState state = CaptureAccountState();
             BrokerSymbolSpec spec = CaptureSymbolSpec();
 
             while (_nextM5Index < Bars.Count &&
-                   BarFeedHelper.IsBarClosed(_nextM5Index, Bars.Count, Bars.OpenTimes[_nextM5Index], m5Duration, utcNow))
+                   BarFeedHelper.IsBarClosed(_nextM5Index, Bars.Count, Bars.OpenTimes[_nextM5Index], _primaryDuration, utcNow))
             {
                 _coordinator.ProcessClosedM5Bar(ToBarData(Bars, _nextM5Index), utcNow, state, spec);
                 _nextM5Index++;
@@ -470,6 +506,8 @@ namespace cAlgo.Robots
                 SessionStartUtc = TimeSpan.FromHours(SessionStartHourUtc),
                 SessionEndUtc = TimeSpan.FromHours(SessionEndHourUtc),
                 ForceFlattenUtc = EnablePreNewsFlatten ? TimeSpan.FromHours(ForceFlattenHourUtc) : (TimeSpan?)null,
+                EnableWeekendFlatten = EnableWeekendFlatten,
+                WeekendFlattenUtc = TimeSpan.FromHours(WeekendFlattenHourUtc),
                 MaxSpreadPrice = MaxSpreadPrice,
                 MaxSpreadToAtrRatio = MaxSpreadToAtrRatio,
                 CooldownBarsAfterClose = CooldownBarsAfterClose,
@@ -501,10 +539,12 @@ namespace cAlgo.Robots
                 MinTp1R = MinTp1R,
                 MaxTp1R = MaxTp1R,
                 Tp1R = Tp1R,
+                EnableTp1Partial = EnableTp1Partial,
                 PartialCloseFraction = PartialCloseFraction,
                 BreakevenTriggerR = BreakevenTriggerR,
                 MoveToBreakevenAtTp1 = MoveToBreakevenAtTp1,
                 BreakevenOffsetR = BreakevenOffsetR,
+                EnableHardTp2 = EnableHardTp2,
                 MinTp2R = MinTp2R,
                 MaxTp2R = MaxTp2R,
                 Tp2R = Tp2R,
@@ -514,6 +554,38 @@ namespace cAlgo.Robots
                 TrailAfterTp1Only = TrailAfterTp1Only,
                 ExitOnOppositeTrend = ExitOnOppositeTrend
             };
+        }
+
+        private static bool TryResolveTimeFrameDuration(TimeFrame tf, out TimeSpan duration)
+        {
+            if (tf == TimeFrame.Minute5)
+            {
+                duration = TimeSpan.FromMinutes(5);
+                return true;
+            }
+            if (tf == TimeFrame.Minute15)
+            {
+                duration = TimeSpan.FromMinutes(15);
+                return true;
+            }
+            if (tf == TimeFrame.Minute30)
+            {
+                duration = TimeSpan.FromMinutes(30);
+                return true;
+            }
+            if (tf == TimeFrame.Hour)
+            {
+                duration = TimeSpan.FromHours(1);
+                return true;
+            }
+            if (tf == TimeFrame.Hour4)
+            {
+                duration = TimeSpan.FromHours(4);
+                return true;
+            }
+
+            duration = TimeSpan.Zero;
+            return false;
         }
 
         private DateTime UtcNow() => DateTime.SpecifyKind(Server.TimeInUtc, DateTimeKind.Utc);

@@ -3,6 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <RollForward>Major</RollForward>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultAlgoSetItems>false</EnableDefaultAlgoSetItems>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AlgoPublish>false</AlgoPublish>

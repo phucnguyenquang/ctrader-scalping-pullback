@@ -53,6 +53,18 @@ namespace cAlgo.Strategies
                 : tod >= start || tod < end;
         }
 
+        /// <summary>Returns true when weekend flattening is enabled and UTC time is in the Friday-to-Sunday gap window.</summary>
+        public bool IsInWeekendFlattenWindow(DateTime timeUtc)
+        {
+            if (!_config.EnableWeekendFlatten)
+                return false;
+
+            DateTime utc = DateTime.SpecifyKind(timeUtc, DateTimeKind.Utc);
+            return (utc.DayOfWeek == DayOfWeek.Friday && utc.TimeOfDay >= _config.WeekendFlattenUtc) ||
+                   utc.DayOfWeek == DayOfWeek.Saturday ||
+                   (utc.DayOfWeek == DayOfWeek.Sunday && utc.TimeOfDay < TimeSpan.FromHours(22));
+        }
+
         /// <summary>Evaluates whether a newly closed M5 bar produces a valid FTMO-compliant entry signal.</summary>
         public EntryDecision EvaluateClosedBar(
             IndicatorState m5,
@@ -95,6 +107,9 @@ namespace cAlgo.Strategies
 
             if (!IsWithinTradingSession(evaluationTimeUtc))
                 return EntryDecision.Reject("Outside Vietnam 09:00-17:00 session (02:00-10:00 UTC)");
+
+            if (IsInWeekendFlattenWindow(evaluationTimeUtc))
+                return EntryDecision.Reject("Weekend flatten window active");
 
             if (entryBid <= 0 || entryAsk <= 0 || entryAsk < entryBid)
                 return EntryDecision.Reject("Invalid bid/ask quote");
@@ -169,9 +184,21 @@ namespace cAlgo.Strategies
                 };
             }
 
+            if (currentTimeUtc.HasValue && IsInWeekendFlattenWindow(currentTimeUtc.Value))
+            {
+                return new PositionAction
+                {
+                    Action = PositionActionType.CloseFull,
+                    CloseFraction = 1.0,
+                    Reason = "Weekend flatten time reached"
+                };
+            }
+
             int dir = position.Direction;
 
-            if (HasReachedTarget(dir, currentPrice, position.TakeProfit2))
+            if (_config.EnableHardTp2 &&
+                double.IsFinite(position.TakeProfit2) &&
+                HasReachedTarget(dir, currentPrice, position.TakeProfit2))
             {
                 return new PositionAction
                 {
@@ -181,7 +208,10 @@ namespace cAlgo.Strategies
                 };
             }
 
-            if (!position.Tp1Hit && HasReachedTarget(dir, currentPrice, position.TakeProfit1))
+            if (_config.EnableTp1Partial &&
+                !position.Tp1Hit &&
+                double.IsFinite(position.TakeProfit1) &&
+                HasReachedTarget(dir, currentPrice, position.TakeProfit1))
             {
                 double beStop = _config.MoveToBreakevenAtTp1
                     ? position.EntryPrice + dir * position.RiskDistance * _config.BreakevenOffsetR
@@ -246,7 +276,8 @@ namespace cAlgo.Strategies
                 }
             }
 
-            if (_config.TrailMode != TrailingStopMode.None && (!_config.TrailAfterTp1Only || position.Tp1Hit))
+            if (_config.TrailMode != TrailingStopMode.None &&
+                (!_config.TrailAfterTp1Only || !_config.EnableTp1Partial || position.Tp1Hit))
             {
                 double candidate = ComputeTrailingCandidate(dir, m5);
                 bool validSide = !double.IsNaN(candidate) && (dir == 1 ? candidate < currentPrice : candidate > currentPrice);
@@ -465,7 +496,14 @@ namespace cAlgo.Strategies
                     return false;
                 }
 
-                return TryComputeSwingHighLowTargets(dir, entryPrice, slDistance, m5, m15, out tp1, out tp2, out rejectReason);
+                if (!TryComputeSwingHighLowTargets(dir, entryPrice, slDistance, m5, m15, out tp1, out tp2, out rejectReason))
+                    return false;
+
+                if (!_config.EnableTp1Partial)
+                    tp1 = double.NaN;
+                if (!_config.EnableHardTp2)
+                    tp2 = double.NaN;
+                return true;
             }
 
             stopLoss = ComputeInitialStopLoss(dir, entryPrice, m5);
@@ -478,8 +516,12 @@ namespace cAlgo.Strategies
                 return false;
             }
 
-            tp1 = entryPrice + dir * fixedSlDistance * _config.Tp1R;
-            tp2 = entryPrice + dir * fixedSlDistance * _config.Tp2R;
+            tp1 = _config.EnableTp1Partial
+                ? entryPrice + dir * fixedSlDistance * _config.Tp1R
+                : double.NaN;
+            tp2 = _config.EnableHardTp2
+                ? entryPrice + dir * fixedSlDistance * _config.Tp2R
+                : double.NaN;
             rejectReason = null;
             return true;
         }
@@ -727,6 +769,8 @@ namespace cAlgo.Strategies
                     if (double.IsNaN(fractalBand))
                         return pacBand;
                     return dir == 1 ? Math.Max(pacBand, fractalBand) : Math.Min(pacBand, fractalBand);
+                case TrailingStopMode.FastEma:
+                    return dir == 1 ? m5.FastEma - buffer : m5.FastEma + buffer;
                 default:
                     return double.NaN;
             }

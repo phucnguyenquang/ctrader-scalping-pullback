@@ -958,4 +958,99 @@ public class StrategyTests
         PositionAction noLoosen = strategy.ManageOpenPosition(trailedRunner, lowerFractalState, 2664.0);
         Assert.Equal(PositionActionType.Hold, noLoosen.Action);
     }
+
+    [Fact]
+    public void V22UncappedRunnerFastEmaTrailingAndWeekendFlattenRulesWorkCorrectly()
+    {
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5FtmoV1Legacy();
+        cfg.M15Mode = M15AlignmentMode.Off;
+        cfg.H1Mode = H1AlignmentMode.FastMediumBias;
+        cfg.EnableTp1Partial = false;
+        cfg.EnableHardTp2 = false;
+        cfg.TrailAfterTp1Only = true; // Must not deadlock trailing when EnableTp1Partial == false
+        cfg.TrailMode = TrailingStopMode.FastEma;
+        cfg.ForceFlattenUtc = null;
+        cfg.EnableWeekendFlatten = true;
+        cfg.WeekendFlattenUtc = TimeSpan.FromHours(20);
+        cfg.SessionStartUtc = TimeSpan.FromHours(0);
+        cfg.SessionEndUtc = TimeSpan.FromHours(21);
+
+        var strategy = new PullbackFtmoStrategy(cfg);
+        var risk = new FtmoRiskManager(cfg);
+
+        var h1Bull = new IndicatorState { BarIndex = 220, FastEma = 4080.0, MediumEma = 4050.0 };
+        var m15LongSignal = MakeState(
+            trend: 1,
+            atr: 6.0,
+            arrow: 1,
+            pacClose: 4096.0,
+            pacLow: 4094.0,
+            pacHigh: 4098.0,
+            fastEma: 4100.0,
+            mediumEma: 4085.0,
+            slowEma: 4040.0,
+            rawOpen: 4095.0,
+            rawClose: 4101.0);
+
+        // Before Friday flatten hour -> valid entry returns NaN TP1 and NaN TP2
+        DateTime friAfternoon = new DateTime(2026, 11, 20, 19, 45, 0, DateTimeKind.Utc);
+        EntryDecision entry = strategy.EvaluateClosedBar(
+            m15LongSignal, null, h1Bull, risk, friAfternoon, 100000, 100000, 4100.8, 4101.2, false, -1);
+        Assert.True(entry.ShouldEnter);
+        Assert.True(double.IsNaN(entry.TakeProfit1));
+        Assert.True(double.IsNaN(entry.TakeProfit2));
+
+        // FastEma trailing computes FastEma - SlBufferAtr*ATR even though Tp1Hit == false
+        var pos = new OpenPositionState
+        {
+            Direction = 1,
+            EntryPrice = entry.EntryPrice,
+            InitialStopLoss = entry.StopLoss,
+            CurrentStopLoss = entry.StopLoss,
+            TakeProfit1 = double.NaN,
+            TakeProfit2 = double.NaN,
+            Tp1Hit = false,
+            EntryBarIndex = 300
+        };
+        var higherFastState = MakeState(trend: 1, atr: 6.0, fastEma: 4105.0, mediumEma: 4088.0);
+        PositionAction trail = strategy.ManageOpenPosition(pos, higherFastState, 4112.0, friAfternoon.AddMinutes(5));
+        Assert.Equal(PositionActionType.UpdateStopLoss, trail.Action);
+        Assert.Equal(4105.0 - 6.0 * cfg.SlBufferAtr, trail.NewStopLoss, 6);
+
+        var shortPos = new OpenPositionState
+        {
+            Direction = -1,
+            EntryPrice = 4100.0,
+            InitialStopLoss = 4110.0,
+            CurrentStopLoss = 4110.0,
+            TakeProfit1 = double.NaN,
+            TakeProfit2 = double.NaN,
+            Tp1Hit = false,
+            EntryBarIndex = 300
+        };
+        var lowerFastState = MakeState(trend: -1, atr: 6.0, fastEma: 4095.0, mediumEma: 4110.0);
+        PositionAction shortTrail = strategy.ManageOpenPosition(shortPos, lowerFastState, 4085.0, friAfternoon.AddMinutes(5));
+        Assert.Equal(PositionActionType.UpdateStopLoss, shortTrail.Action);
+        Assert.Equal(4095.0 + 6.0 * cfg.SlBufferAtr, shortTrail.NewStopLoss, 6);
+
+        // Weekend flatten window blocks new entries at Friday 20:00Z, Saturday, and Sunday 21:55Z, allows Sunday 22:00Z
+        DateTime fri2000 = new DateTime(2026, 11, 20, 20, 0, 0, DateTimeKind.Utc);
+        EntryDecision friBlocked = strategy.EvaluateClosedBar(
+            m15LongSignal, null, h1Bull, risk, fri2000, 100000, 100000, 4100.8, 4101.2, false, -1);
+        Assert.False(friBlocked.ShouldEnter);
+        Assert.Equal("Weekend flatten window active", friBlocked.Reason);
+        Assert.True(strategy.IsInWeekendFlattenWindow(new DateTime(2026, 11, 21, 12, 0, 0, DateTimeKind.Utc)));
+        Assert.True(strategy.IsInWeekendFlattenWindow(new DateTime(2026, 11, 22, 21, 55, 0, DateTimeKind.Utc)));
+        Assert.False(strategy.IsInWeekendFlattenWindow(new DateTime(2026, 11, 22, 22, 0, 0, DateTimeKind.Utc)));
+
+        // ManageOpenPosition closes full at Friday weekend flatten time
+        PositionAction wkndClose = strategy.ManageOpenPosition(pos, higherFastState, 4112.0, fri2000);
+        Assert.Equal(PositionActionType.CloseFull, wkndClose.Action);
+        Assert.Equal("Weekend flatten time reached", wkndClose.Reason);
+
+        // Validate catches out-of-range WeekendFlattenUtc
+        StrategyConfig badCfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        badCfg.WeekendFlattenUtc = TimeSpan.FromHours(24);
+        Assert.Throws<ArgumentOutOfRangeException>(() => badCfg.Validate());
+    }
 }

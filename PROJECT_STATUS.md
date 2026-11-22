@@ -9,9 +9,9 @@
 | Phase | Scope | Status | Verification |
 | :--- | :--- | :--- | :--- |
 | **Phase 0: Indicator Port** | `ScalpingPullback.algo.cs` + `Shared/ScalpingMath.cs` | **Complete** | Builds (`0` warnings/errors), 55 indicator/timing/layout/legacy-bot tests pass; loaded visually in cTrader 5.9.162 ([VISUAL_TEST.md](VISUAL_TEST.md)) |
-| **Phase 1: Standalone Strategy (v2.1)** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | **v2.1 Fractal Swing Pullback** (skips sub-`1.00R` micro-swings, caps TP1 at `[1.00R, 1.60R]`, adds standalone `1.00R` BE, relaxes bar `p+2` directional gate; v1 selectable for A/B tests); builds (`0` warnings/errors), **78/78 total tests passing** |
-| **Phase 2: New FTMO cBot (v2.1)** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete** | Exposes `MaxTp1R`, `BreakevenTriggerR`, and v2.1 defaults + startup config echo; includes 4 validated `.cbotset` presets under `ScalpingPullback.FtmoBot/presets/`; bundles `ScalpingPullback.Strategy.dll` into Release `ScalpingPullbackFtmoBot.algo` (`-p:AlgoPublish=false`), installed locally at `/Users/phucnguyen/cAlgo/Sources/Robots/ScalpingPullbackFtmoBot.algo` |
-| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 `m1BarsFromServer` (M1 bar opening) backtests across market regimes | **In Progress** | **5 M1-bar backtests (`Runs 1–5`) completed** and logged below; next test evaluates **`06:00–10:00 UTC` + `H1Mode = FastMediumBias`** across a 6–12 month bull+bear window |
+| **Phase 1: Standalone Strategy (v2.2)** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | Preserves v2.1 `M5` defaults while adding backward-compatible `v2.2` uncapped-runner controls (`EnableTp1Partial`, `EnableHardTp2`, `TrailingStopMode.FastEma`) and `EnableWeekendFlatten`; builds (`0` warnings/errors), **83/83 total tests passing** |
+| **Phase 2: New FTMO cBot (v2.2)** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete & Deployed** | Supports `M5`/`M15`/`M30`/`H1`/`H4` dynamic chart timeframes (`EnforceXauUsdM5 = False`), conditional HTF loading, null-safe disabled TP2, weekend flatten, and 6 validated `.cbotset` presets; Release `ScalpingPullbackFtmoBot.algo` compiled (`0` warnings/errors) and deployed to `/Users/phucnguyen/cAlgo/Sources/Robots/ScalpingPullbackFtmoBot.algo` |
+| **Phase 3: MCP Data, Calibration & 12M Optimization** | [ScalpingPullback.Backtester/](ScalpingPullback.Backtester/) (`cAlgo.Backtesting`) + FTMO MCP 13M data (`tools/merge_mcp_bars.py`) | **Local Gate 1 & 2 Complete** *(Gate 3 manual cTrader Automate Pending)* | Calibrated `M1Open \| GapFill` against cTrader Runs 1, 3, 4, 5; diagnosed `0/288` M5 Train failure; optimized `M15` dual-track on Train (`2025-11-21..2026-08-21`), verified once on untouched OOS (`2026-08-21..2026-11-21`) & Full 12M (`+26.89%`, PF `1.85` intraday; `+26.70%`, PF `2.02` swing); **manual cTrader `M15` Gate 3 backtest pending** |
 
 ---
 
@@ -48,14 +48,15 @@
 - [x] Execute `PullbackFtmoStrategy.EvaluateClosedBar` on closed `M5` bars inside `02:00–10:00 UTC` (v2.1 Fractal Swing Pullback default + v1 selectable).
 - [x] Execute `FtmoRiskManager.ShouldEmergencyFlatten` and `PullbackFtmoStrategy.ManageOpenPosition` on ticks/bars (handling partial closes via `CalculatePartialCloseVolume`, standalone `1.00R` BE, structural TP1/TP2 preservation, confirmed-fractal trailing, and `12:00 UTC` flatten).
 - [x] Add structured FTMO run summary/audit logging (`FtmoRunAudit`: daily DD, max DD, `TradingDaysCount`, normalized v1/v2 rejection diagnostics, `FTMO_SUMMARY` / `FTMO_DAILY` JSON).
-- [x] Add deterministic cBot integration/adapter unit tests (`FtmoBotCoordinatorTests`, **78/78** total tests) and compile Release bundle with `-p:AlgoPublish=false`.
-- [x] Package ready-to-load cTrader `.cbotset` preset catalog under [ScalpingPullback.FtmoBot/presets/](ScalpingPullback.FtmoBot/presets/) (`v2.1_defaults.cbotset`, `v2.1_run3_hybrid.cbotset`, `v2.1_multimonth_optimal.cbotset`, `v1_legacy_pac_arrows.cbotset`).
+- [x] Add deterministic cBot & backtester unit tests (`FtmoBotCoordinatorTests`, `BacktesterTests`, **83/83** total tests) and compile Release bundle with `-p:AlgoPublish=false`.
+- [x] Package ready-to-load cTrader `.cbotset` preset catalog under [ScalpingPullback.FtmoBot/presets/](ScalpingPullback.FtmoBot/presets/) (`v2.2_m15_intraday_ftmo.cbotset`, `v2.2_m15_swing_ftmo.cbotset`, `v2.1_defaults.cbotset`, `v2.1_run3_hybrid.cbotset`, `v2.1_multimonth_optimal.cbotset`, `v1_legacy_pac_arrows.cbotset`).
 
 ### Phase 3: Backtesting & Validation
 - [x] Run initial Oct–Nov and Jun–Jul `m1BarsFromServer` backtests (`Runs 1–5`) comparing v1, v2, v2.1 defaults, and v2.1 hybrid across trending and choppy months.
-- [ ] Run **6–12 month** `m1BarsFromServer` (M1 bar opening) backtests on cTrader `XAUUSD M5` testing **`06:00–10:00 UTC` (`13:00–17:00 ICT`) + `H1Mode = FastMediumBias`** (with `StopOnChallengeTargetReached = false`) across both bullish and bearish Gold regimes *(full tick data is too heavy locally)*.
-- [ ] Verify max daily loss stays `< 3.5%` and max overall drawdown stays `< 6.5%` across the full 6–12 month sample, and measure days to Step 1 (`+10%`) / Step 2 (`+5%`).
-- [ ] A/B compare `TrailMode = PacOppositeBand` vs `ConfirmedFractal` on the winning multi-month configuration before locking final code defaults.
+- [x] Fetch 13-month FTMO `XAUUSD` `H1` (`6,461`), `M15` (`25,832`), `M5` (`76,681`), and active-session `M1` (`204,034`) bars via cTrader MCP (`tools/merge_mcp_bars.py`), build calibrated `.NET 6.0` exact-engine simulator ([ScalpingPullback.Backtester/](ScalpingPullback.Backtester/)), and calibrate M5 parity against Runs 1, 3, 4, 5 (**Local Gate 1**).
+- [x] Diagnose full 9-month `M5` Train failure (`0 / 288` Stage 1 presets passed), implement & optimize `M15` uncapped `FastEma` runner architecture on Train (`2025-11-21..2026-08-21`), and verify once on untouched OOS (`2026-08-21..2026-11-21`), `M1OhlcConservative`, and `FtmoStress` (**Local Gate 2**).
+- [x] **Deploy Release `.algo` to cTrader:** Built `ScalpingPullback.FtmoBot` in `Release` (`0` warnings/errors) and copied `ScalpingPullbackFtmoBot.algo` (`58K`, SHA-256 verified identical to the Release build output) to `/Users/phucnguyen/cAlgo/Sources/Robots/ScalpingPullbackFtmoBot.algo`.
+- [ ] **Manual Gate 3 (cTrader Automate):** Open cTrader Automate, reset parameters / re-add `ScalpingPullbackFtmoBot` on `XAUUSD M15`, load [v2.2_m15_intraday_ftmo.cbotset](ScalpingPullback.FtmoBot/presets/v2.2_m15_intraday_ftmo.cbotset) (and [v2.2_m15_swing_ftmo.cbotset](ScalpingPullback.FtmoBot/presets/v2.2_m15_swing_ftmo.cbotset)), run Full 12M (`2025-11-21 .. 2026-11-21`) and OOS 3M (`2026-08-21 .. 2026-11-21`) `m1BarsFromServer` backtests, and audit logs with `tools/audit_run.py`.
 
 ---
 
@@ -114,4 +115,32 @@
 4. **v2.1 Trade Management (`MinTp1R = 1.0`, `MaxTp1R = 1.6`, `BreakevenTriggerR = 1.0`) Is Validated:**
    - Solved Run 2's rejection bottleneck and protected winners without choking runners (`10/14` early-BE trades in Run 3 still reached TP1). Meanwhile, `ConfirmedFractal` trailing delivered strong per-runner payouts in Run 4 (`10` TP2s, `+$529.59` avg trailed runner) and warrants a clean A/B check once entry window & H1 filters are fixed.
 5. **Next Validation Hypothesis (Untested Counterfactual):**
-   - Counterfactually filtering Run 5 (`Jun–Jul`) to `06:00–09:59 UTC` + Short (`H1`-aligned) flips **`-$6,512.88` (PF `0.50`)** to **`+$1,719.66` (PF `1.69`, `5W / 7L`)**. This remains an untested counterfactual until validated in a fresh 6–12 month M1-bar run covering both bullish and bearish Gold regimes with **`SessionStartHourUtc = 6` + `H1Mode = FastMediumBias`**.
+   - Counterfactually filtering Run 5 (`Jun–Jul`) to `06:00–09:59 UTC` + Short (`H1`-aligned) flips **`-\$6,512.88` (PF `0.50`)** to **`+\$1,719.66` (PF `1.69`, `5W / 7L`)**. This remains an untested counterfactual until validated in a fresh 6–12 month M1-bar run covering both bullish and bearish Gold regimes with **`SessionStartHourUtc = 6` + `H1Mode = FastMediumBias`**.
+
+---
+
+## Local 13-Month MCP Backtester Calibration & M15 Optimization (2025-11-21 .. 2026-11-21)
+
+### Historical Dataset & Calibrated Parity (Gate 1)
+- **FTMO MCP Data Cached (`data/`, gitignored):** `H1 = 6,461` bars, `M15 = 25,832` bars, `M5 = 76,681` bars (`2025-10-20 .. 2026-11-20`), `M1 = 204,034` active-session bars (`01:50–15:00 UTC` weekdays `2025-11-21 .. 2026-11-20`).
+- **M5 Calibration (`M1Open | GapFill | $0.43 spread | $30/M-side`, exact engine):**
+  - Run 1 (`v1_legacy_pac_arrows`): Sim `12T (0L/12S), +\$534.49, PF 1.16` vs cTrader `12T, +\$725.45, PF 1.22`
+  - Run 3 (`v2.1_run3_hybrid`): Sim `34T (7L/27S), +\$4,001.85, PF 1.56` vs cTrader `36T, +\$4,762.94, PF 1.63`
+  - Run 4 (`v2.1_defaults`): Sim `44T (8L/36S), -\$508.41, PF 0.96` vs cTrader `47T, -\$721.42, PF 0.95`
+  - Run 5 (`Jun–Jul Stress`): Sim `40T (12L/28S), -\$5,233.39, PF 0.58` vs cTrader `42T, -\$6,512.88, PF 0.50`
+- **M5 Full 9-Month Train Failure Diagnosis (`2025-11-21 .. 2026-08-21`):**
+  - **`0 / 288`** Stage 1 `M5 FractalPullback` presets qualified (best PF `0.87`, `-\$6,513`, `PeakDD 8.31%`), and **`0 / 144`** uncapped `M5 PacRecoveryArrow` sweeps held cross-regime profitability (all top M5 rows collapsed to `H2 PF 0.32–0.55`). Root cause: `~\$0.70/oz` round-trip friction on tight `M5` stops (`10–14%` of `1R`) plus early `1.00R` BE (`-\$1,551` on `2W/22L`), `50%` partial at `1.25R`, and `12:00 UTC` flatten cutting Gold trend tails.
+
+### Validated M15 Dual-Track Optimization (`Train 9M` -> Untouched `OOS 3M` & `Full 12M`, `0.50%` Risk)
+*(Local calibrated `ScalpingPullback.Backtester` results using exact `FtmoBotCoordinator` + `PullbackFtmoStrategy`; manual cTrader Automate verification still pending.)*
+
+- **`v2.2_m15_intraday_ftmo.cbotset` (Track A — Daily Flatten `20:00 UTC`, `SlBuf=0.35`, `SlAtr=[0.80, 2.20]`, `FastEma` Trail):**
+  - **Train (9M, `M5OhlcCons`):** `106T, 34.9% WR, PF 1.89, +21.10% (+\$21,100.84), PeakDD 3.57%, MaxDaily 1.00%, S1Pass 81.2%, S2Pass 74.4%, Breach 0.0%, ExTop3 +\$7,289` (`Half1 PF 1.31 / Half2 PF 2.66`)
+  - **Untouched OOS (3M, `2026-08-21..2026-11-21`):** Default `38T, PF 1.73, +\$5,786.80, PeakDD 6.18%, MaxDaily 0.95%`; `M1OhlcCons` `+\$5,783.10`; `FtmoStress ($0.58 spread, $0.15 slip, $45/M)` `38T, PF 1.64, +\$5,247.09`
+  - **Full 12M (`--no-target-stop`):** `144T, 34.7% WR, PF 1.85, +26.89% (+\$26,887.64), PeakDD 5.16%, MaxDaily 1.00%, S1Pass 75.2%, S2Pass 58.7%, Long +\$8,177 / Short +\$18,711`; Stress `PF 1.76, +\$24,953.61`
+  - **Step 1 Challenge Run (`StopOnChallengeTargetReached = True`, start `2025-11-21`):** `+11.18% (+\$11,181.74)` in `80T / 61` trading days, `PeakDD 3.57%, MaxDaily 1.00%`
+- **`v2.2_m15_swing_ftmo.cbotset` (Track B — Weekend Flatten Fri `20:00 UTC`, `SlBuf=0.15`, `SlAtr=[0.80, 3.00]`, `FastEma` Trail):**
+  - **Train (9M, `M5OhlcCons`):** `98T, 27.6% WR, PF 2.12, +21.87% (+\$21,873.51), PeakDD 5.46%, MaxDaily 1.74%, S1Pass 80.1%, S2Pass 41.5%, Breach 0.0%, ExTop3 +\$5,281` (`Half1 PF 1.97 / Half2 PF 2.31`)
+  - **Untouched OOS (3M, `2026-08-21..2026-11-21`):** Default `35T, PF 1.73, +\$4,830.80, PeakDD 5.44%, MaxDaily 0.75%`; `M1OhlcCons` `+\$4,828.39`; `FtmoStress` `36T, PF 1.49, +\$3,585.52`
+  - **Full 12M (`--no-target-stop`):** `133T, 27.1% WR, PF 2.02, +26.70% (+\$26,704.31), PeakDD 5.46%, MaxDaily 1.74%, S1Pass 59.1%, S2Pass 38.0%, Long +\$9,661 / Short +\$17,044`; Stress `PF 1.88, +\$24,290.70`
+  - **Step 1 Challenge Run (`StopOnChallengeTargetReached = True`, start `2025-11-21`):** `+11.74% (+\$11,735.58)` in `51T / 38` trading days, `PeakDD 4.27%, MaxDaily 1.22%`

@@ -18,6 +18,14 @@
     <Compile Include="../ScalpingPullback.FtmoBot/FtmoBotModels.cs" Link="FtmoBotModels.cs" />
     <Compile Include="../ScalpingPullback.FtmoBot/FtmoRunAudit.cs" Link="FtmoRunAudit.cs" />
     <Compile Include="../ScalpingPullback.FtmoBot/FtmoBotCoordinator.cs" Link="FtmoBotCoordinator.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/SimulationModels.cs" Link="Backtester/SimulationModels.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/CsvBarLoader.cs" Link="Backtester/CsvBarLoader.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/PresetSerializer.cs" Link="Backtester/PresetSerializer.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/SimulatedBrokerGateway.cs" Link="Backtester/SimulatedBrokerGateway.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/FtmoChallengeEvaluator.cs" Link="Backtester/FtmoChallengeEvaluator.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/BacktestEngine.cs" Link="Backtester/BacktestEngine.cs" />
+    <Compile Include="../ScalpingPullback.Backtester/OptimizationRunner.cs" Link="Backtester/OptimizationRunner.cs" />
+    <Compile Include="BacktesterTests.cs" />
     <Compile Include="BotTests.cs" />
     <Compile Include="FtmoBotCoordinatorTests.cs" />
     <Compile Include="ScalpingSignalTests.cs" />

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using cAlgo.Strategies;
 
 namespace cAlgo.Robots
@@ -267,9 +268,9 @@ namespace cAlgo.Robots
             {
                 initialSl = meta.InitialStopLoss;
                 currentSl = currentStopLoss ?? meta.InitialStopLoss;
-                tp1 = meta.TakeProfit1;
-                tp2 = meta.TakeProfit2;
-                tp1Hit = currentVolumeUnits < meta.InitialVolumeUnits - 1e-6;
+                tp1 = _config.EnableTp1Partial ? meta.TakeProfit1 : double.NaN;
+                tp2 = _config.EnableHardTp2 ? meta.TakeProfit2 : double.NaN;
+                tp1Hit = _config.EnableTp1Partial && currentVolumeUnits < meta.InitialVolumeUnits - 1e-6;
             }
             else
             {
@@ -282,9 +283,14 @@ namespace cAlgo.Robots
 
                 initialSl = currentStopLoss ?? (entryPrice - direction * slDist);
                 currentSl = initialSl;
-                tp1 = entryPrice + direction * slDist * _config.Tp1R;
-                tp2 = currentTakeProfit ?? (entryPrice + direction * slDist * _config.Tp2R);
-                tp1Hit = currentStopLoss.HasValue &&
+                tp1 = _config.EnableTp1Partial
+                    ? entryPrice + direction * slDist * _config.Tp1R
+                    : double.NaN;
+                tp2 = currentTakeProfit ?? (_config.EnableHardTp2
+                    ? entryPrice + direction * slDist * _config.Tp2R
+                    : double.NaN);
+                tp1Hit = _config.EnableTp1Partial &&
+                         currentStopLoss.HasValue &&
                          (direction == 1 ? currentStopLoss.Value >= entryPrice : currentStopLoss.Value <= entryPrice);
             }
 
@@ -371,32 +377,48 @@ namespace cAlgo.Robots
                 return;
             }
 
-            double plannedTp1;
-            double plannedTp2;
+            double plannedTp1 = double.NaN;
+            double plannedTp2 = double.NaN;
             if (_config.TargetSlMode == TargetSlMode.SwingHighLow)
             {
-                plannedTp1 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit1, symbolSpec.TickSize);
-                plannedTp2 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit2, symbolSpec.TickSize);
-                double minTpDist = Math.Max(symbolSpec.MinStopDistancePrice, symbolSpec.TickSize > 0 ? symbolSpec.TickSize : 0.0);
-                if ((plannedTp2 - exitQuote) * dir < minTpDist - 1e-9)
+                if (_config.EnableTp1Partial && double.IsFinite(decision.TakeProfit1))
+                    plannedTp1 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit1, symbolSpec.TickSize);
+
+                if (_config.EnableHardTp2 && double.IsFinite(decision.TakeProfit2))
                 {
-                    Audit.RecordRejection("Invalid broker TP distance");
-                    if (_logRejections)
-                        _gateway.Log($"REJECT {m5.TimeUtc:yyyy-MM-dd HH:mm}: Invalid broker TP distance");
-                    return;
+                    plannedTp2 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit2, symbolSpec.TickSize);
+                    double minTpDist = Math.Max(symbolSpec.MinStopDistancePrice, symbolSpec.TickSize > 0 ? symbolSpec.TickSize : 0.0);
+                    if ((plannedTp2 - exitQuote) * dir < minTpDist - 1e-9)
+                    {
+                        Audit.RecordRejection("Invalid broker TP distance");
+                        if (_logRejections)
+                            _gateway.Log($"REJECT {m5.TimeUtc:yyyy-MM-dd HH:mm}: Invalid broker TP distance");
+                        return;
+                    }
                 }
             }
             else
             {
-                plannedTp1 = BarFeedHelper.NormalizeTakeProfit(
-                    dir,
-                    decision.EntryPrice + dir * slDistance * _config.Tp1R,
-                    symbolSpec.TickSize);
-                plannedTp2 = BarFeedHelper.NormalizeTakeProfit(
-                    dir,
-                    decision.EntryPrice + dir * slDistance * _config.Tp2R,
-                    symbolSpec.TickSize);
+                if (_config.EnableTp1Partial)
+                {
+                    plannedTp1 = BarFeedHelper.NormalizeTakeProfit(
+                        dir,
+                        decision.EntryPrice + dir * slDistance * _config.Tp1R,
+                        symbolSpec.TickSize);
+                }
+
+                if (_config.EnableHardTp2)
+                {
+                    plannedTp2 = BarFeedHelper.NormalizeTakeProfit(
+                        dir,
+                        decision.EntryPrice + dir * slDistance * _config.Tp2R,
+                        symbolSpec.TickSize);
+                }
             }
+
+            double? brokerTp2 = _config.EnableHardTp2 && double.IsFinite(plannedTp2)
+                ? plannedTp2
+                : (double?)null;
 
             var metadata = new PositionCommentMetadata
             {
@@ -410,7 +432,7 @@ namespace cAlgo.Robots
                 dir,
                 volume,
                 normalizedSl,
-                plannedTp2,
+                brokerTp2,
                 _label,
                 metadata.Encode());
 
@@ -427,44 +449,63 @@ namespace cAlgo.Robots
                 ? Math.Abs(filledEntry - normalizedSl)
                 : slDistance;
 
-            double actualTp1;
-            double actualTp2;
+            double actualTp1 = double.NaN;
+            double actualTp2 = double.NaN;
             if (_config.TargetSlMode == TargetSlMode.SwingHighLow)
             {
-                actualTp1 = (plannedTp1 - filledEntry) * dir > 0
-                    ? plannedTp1
-                    : BarFeedHelper.NormalizeTakeProfit(dir, filledEntry + dir * actualSlDist * _config.MinTp1R, symbolSpec.TickSize);
-                actualTp2 = (plannedTp2 - filledEntry) * dir > 0 && (plannedTp2 - actualTp1) * dir > 0
-                    ? plannedTp2
-                    : BarFeedHelper.NormalizeTakeProfit(dir, filledEntry + dir * actualSlDist * _config.Tp2R, symbolSpec.TickSize);
+                if (_config.EnableTp1Partial)
+                {
+                    actualTp1 = double.IsFinite(plannedTp1) && (plannedTp1 - filledEntry) * dir > 0
+                        ? plannedTp1
+                        : BarFeedHelper.NormalizeTakeProfit(dir, filledEntry + dir * actualSlDist * _config.MinTp1R, symbolSpec.TickSize);
+                }
+
+                if (_config.EnableHardTp2)
+                {
+                    bool validAfterFill = double.IsFinite(plannedTp2) &&
+                                          (plannedTp2 - filledEntry) * dir > 0 &&
+                                          (!double.IsFinite(actualTp1) || (plannedTp2 - actualTp1) * dir > 0);
+                    actualTp2 = validAfterFill
+                        ? plannedTp2
+                        : BarFeedHelper.NormalizeTakeProfit(dir, filledEntry + dir * actualSlDist * _config.Tp2R, symbolSpec.TickSize);
+                }
             }
             else
             {
-                actualTp1 = filledEntry + dir * actualSlDist * _config.Tp1R;
-                actualTp2 = BarFeedHelper.NormalizeTakeProfit(
-                    dir,
-                    filledEntry + dir * actualSlDist * _config.Tp2R,
-                    symbolSpec.TickSize);
+                if (_config.EnableTp1Partial)
+                    actualTp1 = filledEntry + dir * actualSlDist * _config.Tp1R;
+
+                if (_config.EnableHardTp2)
+                {
+                    actualTp2 = BarFeedHelper.NormalizeTakeProfit(
+                        dir,
+                        filledEntry + dir * actualSlDist * _config.Tp2R,
+                        symbolSpec.TickSize);
+                }
             }
 
+            double? actualBrokerTp2 = _config.EnableHardTp2 && double.IsFinite(actualTp2)
+                ? actualTp2
+                : (double?)null;
             double tickTolerance = symbolSpec.TickSize > 0 ? symbolSpec.TickSize : 1e-6;
             bool slNeedsAlign = !order.StopLoss.HasValue || Math.Abs(order.StopLoss.Value - normalizedSl) > tickTolerance;
-            bool tpNeedsAlign = !order.TakeProfit.HasValue || Math.Abs(order.TakeProfit.Value - actualTp2) > tickTolerance;
+            bool tpNeedsAlign = actualBrokerTp2.HasValue &&
+                                (!order.TakeProfit.HasValue || Math.Abs(order.TakeProfit.Value - actualBrokerTp2.Value) > tickTolerance);
             double currentBrokerSl = order.StopLoss ?? normalizedSl;
-            bool hasBrokerTp2 = order.TakeProfit.HasValue;
+            bool hasBrokerTp2 = actualBrokerTp2.HasValue && order.TakeProfit.HasValue;
 
             if (slNeedsAlign || tpNeedsAlign)
             {
                 ExecutionActionResult align = _gateway.ModifyPositionStopLoss(
                     order.PositionId,
                     normalizedSl,
-                    actualTp2,
+                    actualBrokerTp2,
                     "Align initial SL and TP2 after fill");
 
                 if (align != null && align.IsSuccessful)
                 {
                     currentBrokerSl = normalizedSl;
-                    hasBrokerTp2 = true;
+                    hasBrokerTp2 = actualBrokerTp2.HasValue;
                 }
                 else if (align != null && align.PositionAlreadyClosed)
                 {
@@ -499,7 +540,9 @@ namespace cAlgo.Robots
 
             RiskManager.RecordTradeOpened(utcNow);
             Audit.RecordTradeOpened(utcNow);
-            _gateway.Log($"OPEN pos={order.PositionId} dir={dir} vol={filledVolume} entry={filledEntry:F2} sl={currentBrokerSl:F2} tp1={actualTp1:F2} tp2={actualTp2:F2}");
+            string tp1Text = double.IsFinite(actualTp1) ? actualTp1.ToString("F2", CultureInfo.InvariantCulture) : "Off";
+            string tp2Text = double.IsFinite(actualTp2) ? actualTp2.ToString("F2", CultureInfo.InvariantCulture) : "Off";
+            _gateway.Log($"OPEN pos={order.PositionId} dir={dir} vol={filledVolume} entry={filledEntry:F2} sl={currentBrokerSl:F2} tp1={tp1Text} tp2={tp2Text}");
         }
 
         private void ManageOrFlattenIfNeeded(
@@ -690,10 +733,14 @@ namespace cAlgo.Robots
             if (!CanRetry(slKey, utcNow))
                 return;
 
+            double? brokerTp2 = double.IsFinite(_active.State.TakeProfit2)
+                ? _active.State.TakeProfit2
+                : (double?)null;
+
             ExecutionActionResult modRes = _gateway.ModifyPositionStopLoss(
                 posId,
                 normalizedSl,
-                _active.State.TakeProfit2,
+                brokerTp2,
                 reason);
 
             if (modRes != null && modRes.IsSuccessful)
