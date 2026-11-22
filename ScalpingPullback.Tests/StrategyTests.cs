@@ -61,14 +61,43 @@ public class StrategyTests
         StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
         cfg.Validate();
 
+        Assert.Equal(EntrySignalMode.FractalPullback, cfg.EntryMode);
+        Assert.Equal(TargetSlMode.SwingHighLow, cfg.TargetSlMode);
         Assert.True(cfg.UseHaCandles);
         Assert.Equal(0.50, cfg.BaseRiskPercent);
-        Assert.True(cfg.RequireM15Trend);
-        Assert.Equal(H1AlignmentMode.FastMediumBias, cfg.H1Mode);
+        Assert.Equal(250, cfg.MinPrimaryWarmupBars);
+        Assert.Equal(M15AlignmentMode.FastMediumBias, cfg.M15Mode);
+        Assert.Equal(H1AlignmentMode.Off, cfg.H1Mode);
+        Assert.False(cfg.RequireSlowEmaFilter);
+        Assert.True(cfg.RequirePullbackToPac);
+        Assert.Equal(0.50, cfg.MaxPivotBelowMediumEmaAtr);
+        Assert.Equal(0.20, cfg.MinEmaGapAtr);
         Assert.Equal(TimeSpan.FromHours(2), cfg.SessionStartUtc);
         Assert.Equal(TimeSpan.FromHours(10), cfg.SessionEndUtc);
         Assert.Equal(TimeSpan.FromHours(12), cfg.ForceFlattenUtc);
         Assert.Equal(20, cfg.MaxFractalAgeBars);
+        Assert.Equal(0.20, cfg.SlBufferAtr);
+        Assert.Equal(0.60, cfg.MinSlAtr);
+        Assert.Equal(2.80, cfg.MaxSlAtr);
+        Assert.Equal(0.10, cfg.TpBufferAtr);
+        Assert.Equal(1.20, cfg.MinTp1R);
+        Assert.Equal(2.20, cfg.MinTp2R);
+        Assert.Equal(4.00, cfg.MaxTp2R);
+        Assert.Equal(TrailingStopMode.ConfirmedFractal, cfg.TrailMode);
+
+        StrategyConfig v1 = StrategyConfig.CreateXauUsdM5FtmoV1Legacy();
+        v1.Validate();
+        Assert.Equal(EntrySignalMode.PacRecoveryArrow, v1.EntryMode);
+        Assert.Equal(TargetSlMode.FixedR, v1.TargetSlMode);
+        Assert.Equal(600, v1.MinPrimaryWarmupBars);
+        Assert.Equal(M15AlignmentMode.StrictTrend, v1.M15Mode);
+        Assert.Equal(H1AlignmentMode.FastMediumBias, v1.H1Mode);
+        Assert.True(v1.RequireSlowEmaFilter);
+        Assert.Equal(0.25, v1.MinEmaGapAtr);
+        Assert.Equal(0.25, v1.SlBufferAtr);
+        Assert.Equal(1.00, v1.MinSlAtr);
+        Assert.Equal(2.50, v1.MaxSlAtr);
+        Assert.Equal(TrailingStopMode.PacOppositeBand, v1.TrailMode);
 
         cfg.InitialAccountBalance = 0;
         Assert.Throws<ArgumentOutOfRangeException>(() => cfg.Validate());
@@ -169,7 +198,7 @@ public class StrategyTests
     [Fact]
     public void EntryGateEnforcesHtfSpreadExtensionMacroAndClampedStructuralSl()
     {
-        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5FtmoV1Legacy();
         var strategy = new PullbackFtmoStrategy(cfg);
         var risk = new FtmoRiskManager(cfg);
         DateTime ictMorning = new DateTime(2026, 11, 16, 4, 0, 0, DateTimeKind.Utc); // 11:00 ICT
@@ -193,7 +222,7 @@ public class StrategyTests
         EntryDecision h1BiasBlocked = strategy.EvaluateClosedBar(m5, m15, h1BearBias, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
         Assert.False(h1BiasBlocked.ShouldEnter);
 
-        StrategyConfig strictCfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        StrategyConfig strictCfg = StrategyConfig.CreateXauUsdM5FtmoV1Legacy();
         strictCfg.H1Mode = H1AlignmentMode.StrictTrend;
         var strictStrategy = new PullbackFtmoStrategy(strictCfg);
         IndicatorState h1Yellow = MakeState(barIndex: 250, trend: 0, fastEma: 2645.0, mediumEma: 2635.0);
@@ -239,7 +268,7 @@ public class StrategyTests
     [Fact]
     public void PositionManagementHandlesTp1BreakevenMonotonicPacTrailAndTrendFlip()
     {
-        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5FtmoV1Legacy();
         var strategy = new PullbackFtmoStrategy(cfg);
 
         var pos = new OpenPositionState
@@ -383,7 +412,7 @@ public class StrategyTests
     [Fact]
     public void ShortSideEntryClampingTp1TrailingAndNewsFlattenBehaveSymmetrically()
     {
-        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5FtmoV1Legacy();
         var strategy = new PullbackFtmoStrategy(cfg);
         var risk = new FtmoRiskManager(cfg);
         DateTime ictMorning = new DateTime(2026, 11, 16, 4, 0, 0, DateTimeKind.Utc);
@@ -484,5 +513,400 @@ public class StrategyTests
         IndicatorState bullFlip = MakeState(trend: 1);
         PositionAction flipExit = strategy.ManageOpenPosition(shortRunner, bullFlip, 2618.0, ictMorning);
         Assert.Equal(PositionActionType.CloseFull, flipExit.Action);
+    }
+
+    [Fact]
+    public void IndicatorTrackerRecordsConfirmedFractalSnapshotsAndRollingSwingHistory()
+    {
+        var cfg = new StrategyConfig
+        {
+            HiLoLen = 5,
+            FastEmaLength = 8,
+            MediumEmaLength = 15,
+            SlowEmaLength = 30,
+            AtrLength = 14
+        };
+        var tracker = new IndicatorTracker(cfg);
+        DateTime start = new DateTime(2026, 11, 16, 0, 0, 0, DateTimeKind.Utc);
+        var states = new List<IndicatorState>();
+
+        // Feed 25 oscillating 6-bar cycles (25 * 6 = 150 bars -> > 20 top and > 20 bottom fractals)
+        for (int i = 0; i < 150; i++)
+        {
+            int phase = i % 6;
+            double offset = phase switch
+            {
+                0 => 0.0,
+                1 => 2.0,
+                2 => 5.0,  // swing top pivot
+                3 => 2.5,
+                4 => 0.5,
+                _ => -3.0  // swing bottom pivot
+            };
+            double open = 2600.0 + i * 0.1 + offset;
+            double high = open + (phase == 2 ? 3.0 : 1.0);
+            double low = open - (phase == 5 ? 3.0 : 1.0);
+            double close = open + (phase < 3 ? 0.6 : -0.6);
+            states.Add(tracker.Update(new BarData(start.AddMinutes(i * 5), open, high, low, close)));
+        }
+
+        // First top fractal occurs at pivot index 2 (phase=2), confirmed on bar index 4
+        IndicatorState topConfirm = states[4];
+        IndicatorState topPivot = states[2];
+        Assert.True(topConfirm.NewTopFractalConfirmed);
+        Assert.Equal(2, topConfirm.ConfirmedTopPivotBarIndex);
+        Assert.Equal(topPivot.RawHigh, topConfirm.ConfirmedTopPivotPrice, 10);
+        Assert.Equal(topPivot.PacHigh, topConfirm.ConfirmedTopPivotPacHigh, 10);
+        Assert.Equal(topPivot.PacLow, topConfirm.ConfirmedTopPivotPacLow, 10);
+        Assert.Equal(topPivot.MediumEma, topConfirm.ConfirmedTopPivotMediumEma, 10);
+        Assert.Equal(topPivot.Atr, topConfirm.ConfirmedTopPivotAtr, 10);
+
+        // First bottom fractal occurs at pivot index 5 (phase=5), confirmed on bar index 7
+        IndicatorState bottomConfirm = states[7];
+        IndicatorState bottomPivot = states[5];
+        Assert.True(bottomConfirm.NewBottomFractalConfirmed);
+        Assert.Equal(5, bottomConfirm.ConfirmedBottomPivotBarIndex);
+        Assert.Equal(bottomPivot.RawLow, bottomConfirm.ConfirmedBottomPivotPrice, 10);
+        Assert.Equal(bottomPivot.PacHigh, bottomConfirm.ConfirmedBottomPivotPacHigh, 10);
+        Assert.Equal(bottomPivot.PacLow, bottomConfirm.ConfirmedBottomPivotPacLow, 10);
+        Assert.Equal(bottomPivot.MediumEma, bottomConfirm.ConfirmedBottomPivotMediumEma, 10);
+        Assert.Equal(bottomPivot.Atr, bottomConfirm.ConfirmedBottomPivotAtr, 10);
+
+        // Next non-confirming bar resets New*Confirmed flags
+        IndicatorState nonConfirm = states[6];
+        Assert.False(nonConfirm.NewTopFractalConfirmed);
+        Assert.False(nonConfirm.NewBottomFractalConfirmed);
+
+        // Rolling swing lists retain at most 20 recent swings with oldest evicted
+        IndicatorState final = states[^1];
+        Assert.Equal(20, final.RecentFractalTops.Count);
+        Assert.Equal(20, final.RecentFractalBottoms.Count);
+        Assert.True(final.RecentFractalTops[0].BarIndex > 2);
+        Assert.True(final.RecentFractalBottoms[0].BarIndex > 5);
+    }
+
+    [Fact]
+    public void FractalPullbackEntriesEnforceMidTermFilterPullbackZoneAndSwingHighLowTargets()
+    {
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        var strategy = new PullbackFtmoStrategy(cfg);
+        var risk = new FtmoRiskManager(cfg);
+        DateTime ictMorning = new DateTime(2026, 11, 16, 4, 0, 0, DateTimeKind.Utc);
+
+        // Yellow PAC (Trend == 0, PacLow < MediumEma), yet FastEma > MediumEma && PacClose > MediumEma
+        var m5Long = new IndicatorState
+        {
+            BarIndex = 300,
+            TimeUtc = ictMorning,
+            RawOpen = 2652.0,
+            RawHigh = 2655.0,
+            RawLow = 2651.5,
+            RawClose = 2654.0,
+            PacHigh = 2653.5,
+            PacLow = 2647.0,
+            PacClose = 2650.5,
+            FastEma = 2652.0,
+            MediumEma = 2648.0,
+            SlowEma = 2670.0, // Below EMA 600 allowed when RequireSlowEmaFilter = false
+            Atr = 4.0,
+            Trend = 0,
+            NewBottomFractalConfirmed = true,
+            ConfirmedBottomPivotPrice = 2647.8,
+            ConfirmedBottomPivotBarIndex = 298,
+            ConfirmedBottomPivotPacHigh = 2651.0,
+            ConfirmedBottomPivotPacLow = 2647.5,
+            ConfirmedBottomPivotMediumEma = 2648.0,
+            ConfirmedBottomPivotAtr = 4.0,
+            LastFractalBottom = 2647.8,
+            LastFractalBottomBarIndex = 298,
+            RecentFractalTops = new[]
+            {
+                new SwingPoint(280, 2667.4, "HH"), // 2667.4 - 0.4 = 2667.0 -> 1.72R (>= 1.20R)
+                new SwingPoint(260, 2674.4, "HH")  // 2674.4 - 0.4 = 2674.0 -> 2.68R (in [2.20R, 4.00R])
+            }
+        };
+        var m15Long = new IndicatorState
+        {
+            BarIndex = 220,
+            FastEma = 2655.0,
+            MediumEma = 2645.0,
+            Trend = 0
+        };
+
+        Assert.Equal(1, strategy.GetRawSignalDirection(m5Long));
+        Assert.True(strategy.HasRawSignalCandidate(m5Long));
+
+        EntryDecision longOk = strategy.EvaluateClosedBar(m5Long, m15Long, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.True(longOk.ShouldEnter);
+        Assert.Equal(1, longOk.Direction);
+        // SL = 2647.8 - 0.20*4.0 = 2647.0; Entry = 2654.3 -> SL dist = 7.3 (1.825 ATR)
+        Assert.Equal(2647.0, longOk.StopLoss, 6);
+        Assert.Equal(2667.0, longOk.TakeProfit1, 6);
+        Assert.Equal(2674.0, longOk.TakeProfit2, 6);
+
+        // Short fractal pullback with M5 + M15 swing targets
+        var m5Short = new IndicatorState
+        {
+            BarIndex = 300,
+            TimeUtc = ictMorning,
+            RawOpen = 2645.0,
+            RawHigh = 2645.5,
+            RawLow = 2641.5,
+            RawClose = 2642.0,
+            PacHigh = 2646.0,
+            PacLow = 2642.5,
+            PacClose = 2644.0,
+            FastEma = 2644.0,
+            MediumEma = 2648.0,
+            SlowEma = 2620.0,
+            Atr = 4.0,
+            Trend = 0,
+            NewTopFractalConfirmed = true,
+            ConfirmedTopPivotPrice = 2647.2,
+            ConfirmedTopPivotBarIndex = 298,
+            ConfirmedTopPivotPacHigh = 2646.5,
+            ConfirmedTopPivotPacLow = 2643.5,
+            ConfirmedTopPivotMediumEma = 2648.0,
+            ConfirmedTopPivotAtr = 4.0,
+            LastFractalTop = 2647.2,
+            LastFractalTopBarIndex = 298,
+            RecentFractalBottoms = new[]
+            {
+                new SwingPoint(285, 2631.6, "LL") // 2631.6 + 0.4 = 2632.0 -> 10.0 / 6.0 = 1.67R
+            }
+        };
+        var m15Short = new IndicatorState
+        {
+            BarIndex = 220,
+            FastEma = 2640.0,
+            MediumEma = 2650.0,
+            RecentFractalBottoms = new[]
+            {
+                new SwingPoint(205, 2623.6, "LL") // 2623.6 + 0.4 = 2624.0 -> 18.0 / 6.0 = 3.00R
+            }
+        };
+
+        EntryDecision shortOk = strategy.EvaluateClosedBar(m5Short, m15Short, null, risk, ictMorning, 100000, 100000, 2642.0, 2642.3, false, -1);
+        Assert.True(shortOk.ShouldEnter);
+        Assert.Equal(-1, shortOk.Direction);
+        // SL = 2647.2 + 0.20*4.0 = 2648.0; Entry = 2642.0 -> SL dist = 6.0 (1.50 ATR)
+        Assert.Equal(2648.0, shortOk.StopLoss, 6);
+        Assert.Equal(2632.0, shortOk.TakeProfit1, 6);
+        Assert.Equal(2624.0, shortOk.TakeProfit2, 6);
+
+        // Simultaneous top + bottom confirmation is ambiguous and rejected
+        var ambiguous = new IndicatorState
+        {
+            BarIndex = 300,
+            Atr = 4.0,
+            FastEma = 2652.0,
+            MediumEma = 2648.0,
+            PacClose = 2650.5,
+            NewTopFractalConfirmed = true,
+            NewBottomFractalConfirmed = true
+        };
+        Assert.Equal(0, strategy.GetRawSignalDirection(ambiguous));
+        Assert.True(strategy.HasRawSignalCandidate(ambiguous));
+        EntryDecision ambigDecision = strategy.EvaluateClosedBar(ambiguous, m15Long, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(ambigDecision.ShouldEnter);
+        Assert.Equal("Ambiguous simultaneous top and bottom fractal", ambigDecision.Reason);
+
+        // Mid-air pullback (pivotLow > pivotPacHigh) rejected
+        var midAir = new IndicatorState
+        {
+            BarIndex = 300,
+            RawOpen = 2652.0,
+            RawClose = 2654.0,
+            PacClose = 2650.5,
+            FastEma = 2652.0,
+            MediumEma = 2648.0,
+            Atr = 4.0,
+            NewBottomFractalConfirmed = true,
+            ConfirmedBottomPivotPrice = 2652.5,
+            ConfirmedBottomPivotBarIndex = 298,
+            ConfirmedBottomPivotPacHigh = 2651.0,
+            ConfirmedBottomPivotMediumEma = 2648.0,
+            ConfirmedBottomPivotAtr = 4.0
+        };
+        EntryDecision midAirRejected = strategy.EvaluateClosedBar(midAir, m15Long, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(midAirRejected.ShouldEnter);
+        Assert.Equal("Fractal pivot did not pull back to PAC", midAirRejected.Reason);
+
+        // Pivot breaching Medium EMA beyond 0.50 ATR rejected
+        var breachedMedium = new IndicatorState
+        {
+            BarIndex = 300,
+            RawOpen = 2652.0,
+            RawClose = 2654.0,
+            PacClose = 2650.5,
+            FastEma = 2652.0,
+            MediumEma = 2648.0,
+            Atr = 4.0,
+            NewBottomFractalConfirmed = true,
+            ConfirmedBottomPivotPrice = 2645.0, // < 2648.0 - 0.50*4.0 = 2646.0
+            ConfirmedBottomPivotBarIndex = 298,
+            ConfirmedBottomPivotPacHigh = 2651.0,
+            ConfirmedBottomPivotMediumEma = 2648.0,
+            ConfirmedBottomPivotAtr = 4.0
+        };
+        EntryDecision breachRejected = strategy.EvaluateClosedBar(breachedMedium, m15Long, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(breachRejected.ShouldEnter);
+        Assert.Equal("Fractal pivot breached Medium EMA boundary", breachRejected.Reason);
+
+        // M15 bias misaligned rejected
+        var m15Bear = new IndicatorState { BarIndex = 220, FastEma = 2640.0, MediumEma = 2650.0 };
+        EntryDecision m15Rejected = strategy.EvaluateClosedBar(m5Long, m15Bear, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(m15Rejected.ShouldEnter);
+        Assert.Equal("M15 Fast/Medium EMA bias misaligned", m15Rejected.Reason);
+    }
+
+    [Fact]
+    public void SwingHighLowSlAndTpGatesRejectBadGeometryHandleBlueSkyAndTrailByConfirmedFractal()
+    {
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        var strategy = new PullbackFtmoStrategy(cfg);
+        var risk = new FtmoRiskManager(cfg);
+        DateTime ictMorning = new DateTime(2026, 11, 16, 4, 0, 0, DateTimeKind.Utc);
+        var m15Bull = new IndicatorState { BarIndex = 220, FastEma = 2660.0, MediumEma = 2645.0 };
+
+        IndicatorState BuildLongCandidate(double pivotPrice, double atr, SwingPoint[] tops)
+        {
+            return new IndicatorState
+            {
+                BarIndex = 300,
+                TimeUtc = ictMorning,
+                RawOpen = 2652.0,
+                RawHigh = 2655.0,
+                RawLow = 2651.5,
+                RawClose = 2654.0,
+                PacHigh = 2653.5,
+                PacLow = 2648.5,
+                PacClose = 2650.5,
+                FastEma = 2652.0,
+                MediumEma = 2648.0,
+                Atr = atr,
+                Trend = 1,
+                NewBottomFractalConfirmed = true,
+                ConfirmedBottomPivotPrice = pivotPrice,
+                ConfirmedBottomPivotBarIndex = 298,
+                ConfirmedBottomPivotPacHigh = 2654.0,
+                ConfirmedBottomPivotMediumEma = 2648.0,
+                ConfirmedBottomPivotAtr = atr,
+                RecentFractalTops = tops
+            };
+        }
+
+        // 1. SL too tight (< 0.60 * ATR = 2.40): pivot=2653.5 -> SL=2652.7 -> dist=1.60
+        EntryDecision tooTightSl = strategy.EvaluateClosedBar(
+            BuildLongCandidate(2653.5, 4.0, new[] { new SwingPoint(290, 2670.0) }),
+            m15Bull, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(tooTightSl.ShouldEnter);
+        Assert.Contains("below min ATR threshold", tooTightSl.Reason);
+
+        // 2. SL too wide (> 2.80 * ATR = 11.20): pivot=2642.0 (allow medium hold via larger MaxPivotBelowMediumEmaAtr for test)
+        var wideCfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        wideCfg.MaxPivotBelowMediumEmaAtr = 2.50;
+        var wideStrategy = new PullbackFtmoStrategy(wideCfg);
+        EntryDecision tooWideSl = wideStrategy.EvaluateClosedBar(
+            BuildLongCandidate(2642.0, 4.0, new[] { new SwingPoint(290, 2680.0) }),
+            m15Bull, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(tooWideSl.ShouldEnter);
+        Assert.Contains("exceeds max ATR threshold", tooWideSl.Reason);
+
+        // 3. Nearest swing target < MinTp1R (1.20R): pivot=2648.0 -> SL=2647.2, dist=7.1; swing top=2660.0 -> target=2659.6 (0.75R < 1.20R)
+        EntryDecision lowRr = strategy.EvaluateClosedBar(
+            BuildLongCandidate(2648.0, 4.0, new[] { new SwingPoint(292, 2660.0) }),
+            m15Bull, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(lowRr.ShouldEnter);
+        Assert.Contains("below min 1.20R", lowRr.Reason);
+
+        // 4. M5 blue-sky -> falls back to M15 opposing swing (first reject low-R M15 swing, then accept valid M15 swing)
+        IndicatorState m5BlueSky = BuildLongCandidate(2648.0, 4.0, Array.Empty<SwingPoint>());
+        var m15TooClose = new IndicatorState
+        {
+            BarIndex = 220,
+            FastEma = 2660.0,
+            MediumEma = 2645.0,
+            RecentFractalTops = new[] { new SwingPoint(215, 2660.0) }
+        };
+        EntryDecision m15LowRr = strategy.EvaluateClosedBar(m5BlueSky, m15TooClose, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.False(m15LowRr.ShouldEnter);
+        Assert.StartsWith("Nearest M15 swing target", m15LowRr.Reason);
+
+        var m15GoodSwings = new IndicatorState
+        {
+            BarIndex = 220,
+            FastEma = 2660.0,
+            MediumEma = 2645.0,
+            RecentFractalTops = new[] { new SwingPoint(210, 2665.3) } // 2665.3 - 0.4 = 2664.9 -> (10.6/7.1 = 1.49R)
+        };
+        EntryDecision m15FallbackOk = strategy.EvaluateClosedBar(m5BlueSky, m15GoodSwings, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.True(m15FallbackOk.ShouldEnter);
+        Assert.Equal(2664.9, m15FallbackOk.TakeProfit1, 6);
+        Assert.Equal(2654.3 + 7.1 * 3.0, m15FallbackOk.TakeProfit2, 6);
+
+        // 5. Full blue-sky (neither M5 nor M15 overhead swings) -> falls back to Tp1R (1.50R) and Tp2R (3.00R)
+        EntryDecision fullBlueSky = strategy.EvaluateClosedBar(m5BlueSky, m15Bull, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.True(fullBlueSky.ShouldEnter);
+        Assert.Equal(2654.3 + 7.1 * 1.5, fullBlueSky.TakeProfit1, 6);
+        Assert.Equal(2654.3 + 7.1 * 3.0, fullBlueSky.TakeProfit2, 6);
+
+        // 6. Distant M5 swing > MaxTp2R - 0.50 (3.50R): dist=7.1 -> 3.80R = 2681.28; swing top = 2681.68 -> target 2681.28
+        // TP1 falls back to 1.50R while TP2 targets the actual distant swing high (within [2.20R, 4.00R])
+        EntryDecision distantSwing = strategy.EvaluateClosedBar(
+            BuildLongCandidate(2648.0, 4.0, new[] { new SwingPoint(270, 2681.68) }),
+            m15Bull, null, risk, ictMorning, 100000, 100000, 2654.0, 2654.3, false, -1);
+        Assert.True(distantSwing.ShouldEnter);
+        Assert.Equal(2654.3 + 7.1 * 1.5, distantSwing.TakeProfit1, 6);
+        Assert.Equal(2681.28, distantSwing.TakeProfit2, 6);
+
+        // 7. Monotonic ConfirmedFractal runner trailing
+        var preTp1Pos = new OpenPositionState
+        {
+            Direction = 1,
+            EntryPrice = 2654.3,
+            InitialStopLoss = 2647.2,
+            CurrentStopLoss = 2647.2,
+            TakeProfit1 = 2665.0,
+            TakeProfit2 = 2675.6,
+            Tp1Hit = false,
+            EntryBarIndex = 300
+        };
+        IndicatorState higherFractalState = MakeState(trend: 1, atr: 4.0, lastBottom: 2658.0, lastBottomBarIndex: 305);
+        // Before TP1, TrailAfterTp1Only holds
+        PositionAction beforeTp1Hold = strategy.ManageOpenPosition(preTp1Pos, higherFractalState, 2663.0);
+        Assert.Equal(PositionActionType.Hold, beforeTp1Hold.Action);
+
+        // After TP1, trails behind LastFractalBottom - 0.20*4.0 = 2657.2
+        var runnerPos = new OpenPositionState
+        {
+            Direction = 1,
+            EntryPrice = 2654.3,
+            InitialStopLoss = 2647.2,
+            CurrentStopLoss = 2654.655,
+            TakeProfit1 = 2665.0,
+            TakeProfit2 = 2675.6,
+            Tp1Hit = true,
+            EntryBarIndex = 300
+        };
+        PositionAction trailFractal = strategy.ManageOpenPosition(runnerPos, higherFractalState, 2666.0);
+        Assert.Equal(PositionActionType.UpdateStopLoss, trailFractal.Action);
+        Assert.Equal(2657.2, trailFractal.NewStopLoss, 6);
+
+        // Lower fractal never loosens stop loss
+        var trailedRunner = new OpenPositionState
+        {
+            Direction = 1,
+            EntryPrice = 2654.3,
+            InitialStopLoss = 2647.2,
+            CurrentStopLoss = 2657.2,
+            TakeProfit1 = 2665.0,
+            TakeProfit2 = 2675.6,
+            Tp1Hit = true,
+            EntryBarIndex = 300
+        };
+        IndicatorState lowerFractalState = MakeState(trend: 1, atr: 4.0, lastBottom: 2655.0, lastBottomBarIndex: 308);
+        PositionAction noLoosen = strategy.ManageOpenPosition(trailedRunner, lowerFractalState, 2664.0);
+        Assert.Equal(PositionActionType.Hold, noLoosen.Action);
     }
 }

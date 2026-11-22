@@ -146,20 +146,24 @@ namespace cAlgo.Robots
 
             ManageOrFlattenIfNeeded(utcNow, state, symbolSpec);
 
-            bool hasArrow = m5.ArrowDirection != 0;
-            if (hasArrow)
+            if (m5.ArrowDirection != 0)
                 Audit.RecordArrowSeen();
+
+            bool hasSignal = Strategy.HasRawSignalCandidate(m5);
+            int signalDir = Strategy.GetRawSignalDirection(m5);
+            if (hasSignal)
+                Audit.RecordSignalSeen();
 
             if (!_allowTrading)
             {
-                if (hasArrow)
+                if (hasSignal)
                     Audit.RecordRejection("Trading disabled");
                 return;
             }
 
             if (!state.IsMarketOpen)
             {
-                if (hasArrow)
+                if (hasSignal)
                     Audit.RecordRejection("Market closed");
                 return;
             }
@@ -181,8 +185,8 @@ namespace cAlgo.Robots
             if (!decision.ShouldEnter)
             {
                 Audit.RecordRejection(decision.Reason);
-                if (_logRejections && hasArrow)
-                    _gateway.Log($"REJECT {utcOpen:yyyy-MM-dd HH:mm} dir={m5.ArrowDirection}: {decision.Reason}");
+                if (_logRejections && hasSignal)
+                    _gateway.Log($"REJECT {utcOpen:yyyy-MM-dd HH:mm} dir={signalDir}: {decision.Reason}");
                 return;
             }
 
@@ -367,14 +371,32 @@ namespace cAlgo.Robots
                 return;
             }
 
-            double plannedTp1 = BarFeedHelper.NormalizeTakeProfit(
-                dir,
-                decision.EntryPrice + dir * slDistance * _config.Tp1R,
-                symbolSpec.TickSize);
-            double plannedTp2 = BarFeedHelper.NormalizeTakeProfit(
-                dir,
-                decision.EntryPrice + dir * slDistance * _config.Tp2R,
-                symbolSpec.TickSize);
+            double plannedTp1;
+            double plannedTp2;
+            if (_config.TargetSlMode == TargetSlMode.SwingHighLow)
+            {
+                plannedTp1 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit1, symbolSpec.TickSize);
+                plannedTp2 = BarFeedHelper.NormalizeTakeProfit(dir, decision.TakeProfit2, symbolSpec.TickSize);
+                double minTpDist = Math.Max(symbolSpec.MinStopDistancePrice, symbolSpec.TickSize > 0 ? symbolSpec.TickSize : 0.0);
+                if ((plannedTp2 - exitQuote) * dir < minTpDist - 1e-9)
+                {
+                    Audit.RecordRejection("Invalid broker TP distance");
+                    if (_logRejections)
+                        _gateway.Log($"REJECT {m5.TimeUtc:yyyy-MM-dd HH:mm}: Invalid broker TP distance");
+                    return;
+                }
+            }
+            else
+            {
+                plannedTp1 = BarFeedHelper.NormalizeTakeProfit(
+                    dir,
+                    decision.EntryPrice + dir * slDistance * _config.Tp1R,
+                    symbolSpec.TickSize);
+                plannedTp2 = BarFeedHelper.NormalizeTakeProfit(
+                    dir,
+                    decision.EntryPrice + dir * slDistance * _config.Tp2R,
+                    symbolSpec.TickSize);
+            }
 
             var metadata = new PositionCommentMetadata
             {
@@ -404,11 +426,26 @@ namespace cAlgo.Robots
             double actualSlDist = (filledEntry - normalizedSl) * dir > 0
                 ? Math.Abs(filledEntry - normalizedSl)
                 : slDistance;
-            double actualTp1 = filledEntry + dir * actualSlDist * _config.Tp1R;
-            double actualTp2 = BarFeedHelper.NormalizeTakeProfit(
-                dir,
-                filledEntry + dir * actualSlDist * _config.Tp2R,
-                symbolSpec.TickSize);
+
+            double actualTp1;
+            double actualTp2;
+            if (_config.TargetSlMode == TargetSlMode.SwingHighLow)
+            {
+                actualTp1 = (plannedTp1 - filledEntry) * dir > 0
+                    ? plannedTp1
+                    : BarFeedHelper.NormalizeTakeProfit(dir, filledEntry + dir * actualSlDist * _config.MinTp1R, symbolSpec.TickSize);
+                actualTp2 = (plannedTp2 - filledEntry) * dir > 0 && (plannedTp2 - actualTp1) * dir > 0
+                    ? plannedTp2
+                    : BarFeedHelper.NormalizeTakeProfit(dir, filledEntry + dir * actualSlDist * _config.Tp2R, symbolSpec.TickSize);
+            }
+            else
+            {
+                actualTp1 = filledEntry + dir * actualSlDist * _config.Tp1R;
+                actualTp2 = BarFeedHelper.NormalizeTakeProfit(
+                    dir,
+                    filledEntry + dir * actualSlDist * _config.Tp2R,
+                    symbolSpec.TickSize);
+            }
 
             double tickTolerance = symbolSpec.TickSize > 0 ? symbolSpec.TickSize : 1e-6;
             bool slNeedsAlign = !order.StopLoss.HasValue || Math.Abs(order.StopLoss.Value - normalizedSl) > tickTolerance;

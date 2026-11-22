@@ -35,6 +35,7 @@ public class FtmoBotCoordinatorTests
         public double PartialRealizedNetProfit { get; set; } = 375.0;
         public double FinalRealizedNetProfit { get; set; } = 750.0;
         public double? SlipFillOffset { get; set; }
+        public double? SimulatedFillPrice { get; set; }
 
         public FtmoBotCoordinator CoordinatorToNotify { get; set; }
         public DateTime SynchronousCloseUtc { get; set; } = new DateTime(2026, 11, 16, 6, 0, 0, DateTimeKind.Utc);
@@ -69,7 +70,7 @@ public class FtmoBotCoordinatorTests
             {
                 IsSuccessful = true,
                 PositionId = id,
-                EntryPrice = 0.0, // Let coordinator resolve quote entry price unless SlipFillOffset is set
+                EntryPrice = SimulatedFillPrice ?? 0.0,
                 VolumeInUnits = volumeInUnits,
                 StopLoss = stopLossPrice,
                 TakeProfit = takeProfitPrice
@@ -152,6 +153,8 @@ public class FtmoBotCoordinatorTests
     {
         return new StrategyConfig
         {
+            EntryMode = EntrySignalMode.PacRecoveryArrow,
+            TargetSlMode = TargetSlMode.FixedR,
             HiLoLen = 5,
             FastEmaLength = 8,
             MediumEmaLength = 15,
@@ -161,10 +164,15 @@ public class FtmoBotCoordinatorTests
             AtrLength = 14,
             MinPrimaryWarmupBars = 35,
             MinHtfWarmupBars = 20,
-            RequireM15Trend = true,
+            M15Mode = M15AlignmentMode.StrictTrend,
             H1Mode = H1AlignmentMode.FastMediumBias,
+            RequireSlowEmaFilter = true,
             MaxExtensionAtr = 3.0,
             MinEmaGapAtr = 0.10,
+            SlBufferAtr = 0.25,
+            MinSlAtr = 1.00,
+            MaxSlAtr = 2.50,
+            TrailMode = TrailingStopMode.PacOppositeBand,
             InitialAccountBalance = 100000.0
         };
     }
@@ -883,5 +891,205 @@ public class FtmoBotCoordinatorTests
 
         coordinator.NotifyPositionClosed(posId, 1450.0, includesPriorPartials: true, tp2HitUtc.AddSeconds(3), "TakeProfit");
         Assert.Null(coordinator.ActivePositionId);
+    }
+
+    [Fact]
+    public void V2FractalPullbackCoordinatorExecutesPreservesStructuralTargetsAndTrailsByFractal()
+    {
+        var cfg = new StrategyConfig
+        {
+            EntryMode = EntrySignalMode.FractalPullback,
+            TargetSlMode = TargetSlMode.SwingHighLow,
+            HiLoLen = 5,
+            FastEmaLength = 8,
+            MediumEmaLength = 15,
+            SlowEmaLength = 30,
+            UseHaCandles = true,
+            AtrLength = 14,
+            MinPrimaryWarmupBars = 35,
+            MinHtfWarmupBars = 20,
+            M15Mode = M15AlignmentMode.FastMediumBias,
+            H1Mode = H1AlignmentMode.Off,
+            RequireSlowEmaFilter = false,
+            MinEmaGapAtr = 0.10,
+            MaxPivotBelowMediumEmaAtr = 1.50,
+            TrailMode = TrailingStopMode.ConfirmedFractal,
+            InitialAccountBalance = 100000.0
+        };
+
+        // Simulate realistic positive fill slippage (ask=2634.50, filled=2634.80) to verify structural TP1/TP2 preservation
+        var gateway = new FakeExecutionGateway
+        {
+            SimulatedFillPrice = 2634.80,
+            PartialRealizedNetProfit = 420.0,
+            FinalRealizedNetProfit = 680.0,
+            SynchronousCloseOnFull = true
+        };
+        var coordinator = new FtmoBotCoordinator(cfg, gateway, label: "FTMO_V2");
+        gateway.CoordinatorToNotify = coordinator;
+        BrokerSymbolSpec spec = CreateXauUsdSpec();
+
+        DateTime entryCloseUtc = new DateTime(2026, 11, 16, 4, 25, 0, DateTimeKind.Utc);
+        var m15 = BuildBullTrendBars(entryCloseUtc.AddMinutes(-15 * 30), 25, TimeSpan.FromMinutes(15), 2580.0, 1.5);
+
+        // Build M5 history ending 4 bars prior to entryCloseUtc, with two confirmed raw swing tops (2641.5 and 2647.5)
+        DateTime m5Start = entryCloseUtc.AddMinutes(-5 * 42);
+        var m5History = new List<BarData>();
+        for (int i = 0; i < 30; i++)
+        {
+            double o = 2592.0 + i * 1.1;
+            m5History.Add(new BarData(m5Start.AddMinutes(i * 5), o, o + 1.5, o - 0.5, o + 1.0));
+        }
+
+        // Swing Top #1 at index 31 = 2641.5 (~1.5R), Swing Top #2 at index 34 = 2647.5 (~2.8R)
+        m5History.Add(new BarData(m5Start.AddMinutes(30 * 5), 2625.0, 2634.0, 2624.5, 2633.0));
+        m5History.Add(new BarData(m5Start.AddMinutes(31 * 5), 2633.0, 2641.5, 2632.5, 2635.0));
+        m5History.Add(new BarData(m5Start.AddMinutes(32 * 5), 2635.0, 2637.0, 2633.5, 2635.5));
+        m5History.Add(new BarData(m5Start.AddMinutes(33 * 5), 2635.5, 2638.0, 2634.5, 2636.5));
+        m5History.Add(new BarData(m5Start.AddMinutes(34 * 5), 2636.5, 2647.5, 2635.5, 2637.0));
+        m5History.Add(new BarData(m5Start.AddMinutes(35 * 5), 2637.0, 2638.5, 2633.5, 2634.5));
+        m5History.Add(new BarData(m5Start.AddMinutes(36 * 5), 2634.5, 2635.5, 2632.5, 2633.5));
+
+        coordinator.SeedHistory(m5History, m15, null);
+        Assert.Empty(gateway.Calls);
+
+        // Live pullback into PAC forming Bottom Fractal pivot at bar 39 (low=2630.5), confirmed on bar 41
+        var pbBars = new[]
+        {
+            new BarData(m5Start.AddMinutes(37 * 5), 2633.5, 2634.0, 2631.8, 2632.2),
+            new BarData(m5Start.AddMinutes(38 * 5), 2632.2, 2633.0, 2631.2, 2631.8),
+            new BarData(m5Start.AddMinutes(39 * 5), 2631.8, 2632.5, 2630.5, 2632.0),
+            new BarData(m5Start.AddMinutes(40 * 5), 2632.0, 2633.8, 2631.4, 2633.2)
+        };
+        var preState = new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100000.0,
+            FreeMargin = 100000.0,
+            Bid = 2633.0,
+            Ask = 2633.25,
+            IsMarketOpen = true
+        };
+        foreach (BarData bar in pbBars)
+            coordinator.ProcessClosedM5Bar(bar, bar.TimeUtc.AddMinutes(5), preState, spec);
+        Assert.Null(coordinator.ActivePositionId);
+
+        var confirmBar = new BarData(m5Start.AddMinutes(41 * 5), 2633.2, 2635.0, 2632.8, 2634.25);
+        var entryAccount = new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100000.0,
+            FreeMargin = 100000.0,
+            Bid = 2634.25,
+            Ask = 2634.50,
+            IsMarketOpen = true
+        };
+        coordinator.ProcessClosedM5Bar(confirmBar, entryCloseUtc, entryAccount, spec);
+
+        Assert.NotNull(coordinator.ActivePositionId);
+        OpenPositionState active = coordinator.ActivePosition!;
+        IndicatorState entryM5 = coordinator.M5Tracker.Current!;
+        double expectedSl = BarFeedHelper.NormalizeStopLoss(1, 2630.5 - entryM5.Atr * cfg.SlBufferAtr, spec.TickSize);
+        double expectedTp1 = BarFeedHelper.NormalizeTakeProfit(1, 2641.5 - entryM5.Atr * cfg.TpBufferAtr, spec.TickSize);
+        double expectedTp2 = BarFeedHelper.NormalizeTakeProfit(1, 2647.5 - entryM5.Atr * cfg.TpBufferAtr, spec.TickSize);
+
+        var openCall = Assert.Single(gateway.Calls, c => c.Kind == "Open");
+        Assert.Equal(expectedSl, openCall.StopLoss!.Value, 6);
+        Assert.Equal(expectedTp2, openCall.TakeProfit!.Value, 6);
+        Assert.True(PositionCommentMetadata.TryParse(openCall.Comment, out PositionCommentMetadata meta));
+        Assert.Equal(expectedTp1, meta.TakeProfit1, 6);
+        Assert.Equal(expectedTp2, meta.TakeProfit2, 6);
+
+        // Even though fill slipped to 2634.80, coordinator preserves exact structural TP1 & TP2
+        Assert.Equal(2634.80, active.EntryPrice, 6);
+        Assert.Equal(expectedTp1, active.TakeProfit1, 6);
+        Assert.Equal(expectedTp2, active.TakeProfit2, 6);
+
+        // Hit TP1 -> partial close + BE
+        DateTime tp1Utc = entryCloseUtc.AddMinutes(2);
+        coordinator.ProcessTickOrTimer(tp1Utc, new MarketAccountState
+        {
+            Balance = 100000.0,
+            Equity = 100420.0,
+            FreeMargin = 100000.0,
+            Bid = expectedTp1 + 0.10,
+            Ask = expectedTp1 + 0.35,
+            IsMarketOpen = true
+        }, spec);
+        Assert.True(coordinator.ActivePosition!.Tp1Hit);
+        Assert.Single(gateway.Calls, c => c.Kind == "ClosePartial");
+
+        // Form a higher confirmed M5 Bottom Fractal at 2637.5 -> ConfirmedFractal trails SL upward above BE
+        DateTime nextOpen = confirmBar.TimeUtc.AddMinutes(5);
+        var trailBars = new[]
+        {
+            new BarData(nextOpen,                    2639.0, 2642.0, 2639.0, 2641.0),
+            new BarData(nextOpen.AddMinutes(5),      2641.0, 2642.0, 2638.5, 2639.0),
+            new BarData(nextOpen.AddMinutes(10),     2639.0, 2640.0, 2637.5, 2639.5), // higher bottom pivot = 2637.5
+            new BarData(nextOpen.AddMinutes(15),     2639.5, 2643.5, 2638.5, 2643.0),
+            new BarData(nextOpen.AddMinutes(20),     2643.0, 2645.5, 2642.0, 2645.0)  // confirms bottom at 2637.5
+        };
+        foreach (BarData tb in trailBars)
+        {
+            coordinator.ProcessClosedM5Bar(tb, tb.TimeUtc.AddMinutes(5), new MarketAccountState
+            {
+                Balance = 100420.0,
+                Equity = 100850.0,
+                FreeMargin = 100000.0,
+                Bid = 2645.0,
+                Ask = 2645.25,
+                IsMarketOpen = true
+            }, spec);
+        }
+
+        IndicatorState latestM5 = coordinator.M5Tracker.Current!;
+        double expectedFractalTrail = BarFeedHelper.NormalizeStopLoss(1, 2637.5 - latestM5.Atr * cfg.SlBufferAtr, spec.TickSize);
+        Assert.Equal(expectedFractalTrail, coordinator.ActivePosition!.CurrentStopLoss, 6);
+
+        // Close at TP2 and check audit metadata fields
+        DateTime tp2Utc = nextOpen.AddMinutes(26);
+        gateway.SynchronousCloseUtc = tp2Utc;
+        coordinator.ProcessTickOrTimer(tp2Utc, new MarketAccountState
+        {
+            Balance = 100420.0,
+            Equity = 101100.0,
+            FreeMargin = 100000.0,
+            Bid = expectedTp2 + 0.15,
+            Ask = expectedTp2 + 0.40,
+            IsMarketOpen = true
+        }, spec);
+        Assert.Null(coordinator.ActivePositionId);
+
+        FtmoRunSummary summary = coordinator.Audit.BuildSummary(tp2Utc, "XAUUSD", "M5", 101100.0, 101100.0, 1, 0);
+        Assert.Equal("FractalPullback", summary.EntryMode);
+        Assert.Equal("SwingHighLow", summary.TargetSlMode);
+        Assert.Equal("FastMediumBias", summary.M15Mode);
+        Assert.True(summary.RawSignalCount >= 1);
+        Assert.Equal(1, summary.TotalTradesClosed);
+        Assert.Equal(1100.0, summary.NetProfit, 2);
+    }
+
+    [Fact]
+    public void V2RunAuditNormalizesStructuralRejectionReasons()
+    {
+        StrategyConfig cfg = StrategyConfig.CreateXauUsdM5Ftmo();
+        var audit = new FtmoRunAudit(cfg);
+
+        audit.RecordRejection("Structural SL 1.50 below min ATR threshold");
+        audit.RecordRejection("Structural SL 1.80 below min ATR threshold");
+        audit.RecordRejection("Structural SL 14.50 exceeds max ATR threshold");
+        audit.RecordRejection("Nearest swing target 0.85R below min 1.20R");
+        audit.RecordRejection("Nearest M15 swing target 1.05R below min 1.20R");
+
+        FtmoRunSummary summary = audit.BuildSummary(
+            new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc),
+            "XAUUSD", "M5", 100000.0, 100000.0, 0, 0);
+
+        Assert.Equal(2, summary.RejectionCounts["Structural SL below min ATR threshold"]);
+        Assert.Equal(1, summary.RejectionCounts["Structural SL exceeds max ATR threshold"]);
+        Assert.Equal(1, summary.RejectionCounts["Nearest swing target below min R:R"]);
+        Assert.Equal(1, summary.RejectionCounts["Nearest M15 swing target below min R:R"]);
+        Assert.Equal("FractalPullback", summary.EntryMode);
+        Assert.Equal("SwingHighLow", summary.TargetSlMode);
     }
 }

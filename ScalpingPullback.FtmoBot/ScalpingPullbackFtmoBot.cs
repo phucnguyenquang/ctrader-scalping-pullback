@@ -83,20 +83,33 @@ namespace cAlgo.Robots
         [Parameter("Cooldown Bars After Close", Group = "Session & Execution", DefaultValue = 2, MinValue = 0)]
         public int CooldownBarsAfterClose { get; set; }
 
-        // === Higher Timeframes & Filters ===
-        [Parameter("Require M15 Trend", Group = "Higher Timeframes & Filters", DefaultValue = true)]
-        public bool RequireM15Trend { get; set; }
+        // === Strategy Mode ===
+        [Parameter("Entry Mode", Group = "Strategy Mode", DefaultValue = EntrySignalMode.FractalPullback)]
+        public EntrySignalMode EntryMode { get; set; }
 
-        [Parameter("H1 Alignment Mode", Group = "Higher Timeframes & Filters", DefaultValue = H1AlignmentMode.FastMediumBias)]
+        [Parameter("SL & TP Mode", Group = "Strategy Mode", DefaultValue = TargetSlMode.SwingHighLow)]
+        public TargetSlMode TargetSlMode { get; set; }
+
+        // === Higher Timeframes & Filters ===
+        [Parameter("M15 Alignment Mode", Group = "Higher Timeframes & Filters", DefaultValue = M15AlignmentMode.FastMediumBias)]
+        public M15AlignmentMode M15Mode { get; set; }
+
+        [Parameter("H1 Alignment Mode", Group = "Higher Timeframes & Filters", DefaultValue = H1AlignmentMode.Off)]
         public H1AlignmentMode H1Mode { get; set; }
 
-        [Parameter("Require Slow EMA 600", Group = "Higher Timeframes & Filters", DefaultValue = true)]
+        [Parameter("Require Slow EMA 600", Group = "Higher Timeframes & Filters", DefaultValue = false)]
         public bool RequireSlowEmaFilter { get; set; }
 
         [Parameter("Require Directional Raw Candle", Group = "Higher Timeframes & Filters", DefaultValue = true)]
         public bool RequireDirectionalRawCandle { get; set; }
 
-        [Parameter("Min EMA Gap (ATR)", Group = "Higher Timeframes & Filters", DefaultValue = 0.25, MinValue = 0.0)]
+        [Parameter("Require Pullback To PAC", Group = "Higher Timeframes & Filters", DefaultValue = true)]
+        public bool RequirePullbackToPac { get; set; }
+
+        [Parameter("Max Pivot Beyond EMA 200 (ATR)", Group = "Higher Timeframes & Filters", DefaultValue = 0.50, MinValue = 0.0)]
+        public double MaxPivotBelowMediumEmaAtr { get; set; }
+
+        [Parameter("Min EMA Gap (ATR)", Group = "Higher Timeframes & Filters", DefaultValue = 0.20, MinValue = 0.0)]
         public double MinEmaGapAtr { get; set; }
 
         [Parameter("Max PAC Extension (ATR)", Group = "Higher Timeframes & Filters", DefaultValue = 1.80, MinValue = 0.1)]
@@ -127,7 +140,7 @@ namespace cAlgo.Robots
         [Parameter("ATR Length", Group = "Indicator", DefaultValue = 14, MinValue = 2)]
         public int AtrLength { get; set; }
 
-        [Parameter("Min M5 Warmup Bars", Group = "Indicator", DefaultValue = 600, MinValue = 10)]
+        [Parameter("Min M5 Warmup Bars", Group = "Indicator", DefaultValue = 250, MinValue = 10)]
         public int MinPrimaryWarmupBars { get; set; }
 
         [Parameter("Min HTF Warmup Bars", Group = "Indicator", DefaultValue = 200, MinValue = 10)]
@@ -137,16 +150,22 @@ namespace cAlgo.Robots
         [Parameter("Max Fractal Age Bars", Group = "Exits & Trailing", DefaultValue = 20, MinValue = 1)]
         public int MaxFractalAgeBars { get; set; }
 
-        [Parameter("SL Buffer (ATR)", Group = "Exits & Trailing", DefaultValue = 0.25, MinValue = 0.0)]
+        [Parameter("SL Buffer (ATR)", Group = "Exits & Trailing", DefaultValue = 0.20, MinValue = 0.0)]
         public double SlBufferAtr { get; set; }
 
-        [Parameter("Min SL (ATR)", Group = "Exits & Trailing", DefaultValue = 1.00, MinValue = 0.1)]
+        [Parameter("Min SL (ATR)", Group = "Exits & Trailing", DefaultValue = 0.60, MinValue = 0.1)]
         public double MinSlAtr { get; set; }
 
-        [Parameter("Max SL (ATR)", Group = "Exits & Trailing", DefaultValue = 2.50, MinValue = 0.2)]
+        [Parameter("Max SL (ATR)", Group = "Exits & Trailing", DefaultValue = 2.80, MinValue = 0.2)]
         public double MaxSlAtr { get; set; }
 
-        [Parameter("TP1 (R)", Group = "Exits & Trailing", DefaultValue = 1.50, MinValue = 0.2)]
+        [Parameter("TP Buffer (ATR)", Group = "Exits & Trailing", DefaultValue = 0.10, MinValue = 0.0)]
+        public double TpBufferAtr { get; set; }
+
+        [Parameter("Min Swing TP1 (R)", Group = "Exits & Trailing", DefaultValue = 1.20, MinValue = 0.2)]
+        public double MinTp1R { get; set; }
+
+        [Parameter("TP1 Fallback / Fixed (R)", Group = "Exits & Trailing", DefaultValue = 1.50, MinValue = 0.2)]
         public double Tp1R { get; set; }
 
         [Parameter("TP1 Close Fraction", Group = "Exits & Trailing", DefaultValue = 0.50, MinValue = 0.1, MaxValue = 0.95)]
@@ -158,10 +177,22 @@ namespace cAlgo.Robots
         [Parameter("BE Offset (R)", Group = "Exits & Trailing", DefaultValue = 0.05, MinValue = 0.0)]
         public double BreakevenOffsetR { get; set; }
 
-        [Parameter("TP2 (R)", Group = "Exits & Trailing", DefaultValue = 3.00, MinValue = 0.5)]
+        [Parameter("Min Swing TP2 (R)", Group = "Exits & Trailing", DefaultValue = 2.20, MinValue = 0.5)]
+        public double MinTp2R { get; set; }
+
+        [Parameter("Max Swing TP2 (R)", Group = "Exits & Trailing", DefaultValue = 4.00, MinValue = 1.0)]
+        public double MaxTp2R { get; set; }
+
+        [Parameter("TP2 Fallback / Fixed (R)", Group = "Exits & Trailing", DefaultValue = 3.00, MinValue = 0.5)]
         public double Tp2R { get; set; }
 
-        [Parameter("Trail Mode", Group = "Exits & Trailing", DefaultValue = TrailingStopMode.PacOppositeBand)]
+        [Parameter("M5 Swing Target Lookback Bars", Group = "Exits & Trailing", DefaultValue = 60, MinValue = 5)]
+        public int MaxSwingTargetLookbackBars { get; set; }
+
+        [Parameter("M15 Swing Target Lookback Bars", Group = "Exits & Trailing", DefaultValue = 40, MinValue = 5)]
+        public int MaxM15SwingTargetLookbackBars { get; set; }
+
+        [Parameter("Trail Mode", Group = "Exits & Trailing", DefaultValue = TrailingStopMode.ConfirmedFractal)]
         public TrailingStopMode TrailMode { get; set; }
 
         [Parameter("Trail After TP1 Only", Group = "Exits & Trailing", DefaultValue = true)]
@@ -171,7 +202,7 @@ namespace cAlgo.Robots
         public bool ExitOnOppositeTrend { get; set; }
 
         // === Diagnostics ===
-        [Parameter("Log Rejected Arrows", Group = "Diagnostics", DefaultValue = false)]
+        [Parameter("Log Rejected Signals", Group = "Diagnostics", DefaultValue = false)]
         public bool LogRejections { get; set; }
 
         private FtmoBotCoordinator _coordinator;
@@ -227,7 +258,7 @@ namespace cAlgo.Robots
             _m15Bars = MarketData.GetBars(TimeFrame.Minute15);
             _h1Bars = MarketData.GetBars(TimeFrame.Hour);
 
-            int m5Required = Math.Max(cfg.MinPrimaryWarmupBars, cfg.SlowEmaLength) + 100;
+            int m5Required = Math.Max(cfg.MinPrimaryWarmupBars, cfg.RequireSlowEmaFilter ? cfg.SlowEmaLength : cfg.MediumEmaLength) + 100;
             int htfRequired = Math.Max(cfg.MinHtfWarmupBars, cfg.MediumEmaLength) + 100;
             LoadHistory(Bars, m5Required);
             LoadHistory(_m15Bars, htfRequired);
@@ -268,11 +299,16 @@ namespace cAlgo.Robots
             _ready = true;
 
             Print(
-                "Started ScalpingPullbackFtmoBot [{0} {1}] Label={2}, Step={3}, Trading={4}, Seeded M5={5}/M15={6}/H1={7}",
+                "Started ScalpingPullbackFtmoBot [{0} {1}] Label={2}, Step={3}, Entry={4}, SlTp={5}, M15={6}, H1={7}, Trail={8}, Trading={9}, Seeded M5={10}/M15={11}/H1={12}",
                 SymbolName,
                 TimeFrame,
                 _effectiveLabel,
                 cfg.ChallengeStep,
+                cfg.EntryMode,
+                cfg.TargetSlMode,
+                cfg.M15Mode,
+                cfg.H1Mode,
+                cfg.TrailMode,
                 EnableTrading,
                 m5History.Count,
                 m15History.Count,
@@ -424,10 +460,14 @@ namespace cAlgo.Robots
                 MaxSpreadPrice = MaxSpreadPrice,
                 MaxSpreadToAtrRatio = MaxSpreadToAtrRatio,
                 CooldownBarsAfterClose = CooldownBarsAfterClose,
-                RequireM15Trend = RequireM15Trend,
+                EntryMode = EntryMode,
+                TargetSlMode = TargetSlMode,
+                M15Mode = M15Mode,
                 H1Mode = H1Mode,
                 RequireSlowEmaFilter = RequireSlowEmaFilter,
                 RequireDirectionalRawCandle = RequireDirectionalRawCandle,
+                RequirePullbackToPac = RequirePullbackToPac,
+                MaxPivotBelowMediumEmaAtr = MaxPivotBelowMediumEmaAtr,
                 MinEmaGapAtr = MinEmaGapAtr,
                 MaxExtensionAtr = MaxExtensionAtr,
                 HiLoLen = HiLoLen,
@@ -444,11 +484,17 @@ namespace cAlgo.Robots
                 SlBufferAtr = SlBufferAtr,
                 MinSlAtr = MinSlAtr,
                 MaxSlAtr = MaxSlAtr,
+                TpBufferAtr = TpBufferAtr,
+                MinTp1R = MinTp1R,
                 Tp1R = Tp1R,
                 PartialCloseFraction = PartialCloseFraction,
                 MoveToBreakevenAtTp1 = MoveToBreakevenAtTp1,
                 BreakevenOffsetR = BreakevenOffsetR,
+                MinTp2R = MinTp2R,
+                MaxTp2R = MaxTp2R,
                 Tp2R = Tp2R,
+                MaxSwingTargetLookbackBars = MaxSwingTargetLookbackBars,
+                MaxM15SwingTargetLookbackBars = MaxM15SwingTargetLookbackBars,
                 TrailMode = TrailMode,
                 TrailAfterTp1Only = TrailAfterTp1Only,
                 ExitOnOppositeTrend = ExitOnOppositeTrend

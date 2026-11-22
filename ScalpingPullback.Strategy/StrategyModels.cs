@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace cAlgo.Strategies
 {
@@ -19,6 +20,21 @@ namespace cAlgo.Strategies
         public double High { get; }
         public double Low { get; }
         public double Close { get; }
+    }
+
+    /// <summary>Represents a confirmed swing high or low fractal pivot.</summary>
+    public readonly struct SwingPoint
+    {
+        public SwingPoint(int barIndex, double price, string structureLabel = null)
+        {
+            BarIndex = barIndex;
+            Price = price;
+            StructureLabel = structureLabel;
+        }
+
+        public int BarIndex { get; }
+        public double Price { get; }
+        public string StructureLabel { get; }
     }
 
     /// <summary>Captures the computed indicator state at the latest closed bar.</summary>
@@ -50,6 +66,22 @@ namespace cAlgo.Strategies
         public int LastFractalBottomBarIndex { get; init; } = -1;
         public string LastHighStructure { get; init; }
         public string LastLowStructure { get; init; }
+        public bool NewTopFractalConfirmed { get; init; }
+        public bool NewBottomFractalConfirmed { get; init; }
+        public double ConfirmedTopPivotPrice { get; init; } = double.NaN;
+        public int ConfirmedTopPivotBarIndex { get; init; } = -1;
+        public double ConfirmedTopPivotPacHigh { get; init; } = double.NaN;
+        public double ConfirmedTopPivotPacLow { get; init; } = double.NaN;
+        public double ConfirmedTopPivotMediumEma { get; init; } = double.NaN;
+        public double ConfirmedTopPivotAtr { get; init; } = double.NaN;
+        public double ConfirmedBottomPivotPrice { get; init; } = double.NaN;
+        public int ConfirmedBottomPivotBarIndex { get; init; } = -1;
+        public double ConfirmedBottomPivotPacHigh { get; init; } = double.NaN;
+        public double ConfirmedBottomPivotPacLow { get; init; } = double.NaN;
+        public double ConfirmedBottomPivotMediumEma { get; init; } = double.NaN;
+        public double ConfirmedBottomPivotAtr { get; init; } = double.NaN;
+        public IReadOnlyList<SwingPoint> RecentFractalTops { get; init; } = Array.Empty<SwingPoint>();
+        public IReadOnlyList<SwingPoint> RecentFractalBottoms { get; init; } = Array.Empty<SwingPoint>();
     }
 
     /// <summary>Defines FTMO challenge phase targets.</summary>
@@ -57,6 +89,28 @@ namespace cAlgo.Strategies
     {
         Step1 = 1,
         Step2 = 2
+    }
+
+    /// <summary>Defines the primary entry trigger model.</summary>
+    public enum EntrySignalMode
+    {
+        PacRecoveryArrow = 0,
+        FractalPullback = 1
+    }
+
+    /// <summary>Defines how initial stop loss and take-profit targets are computed.</summary>
+    public enum TargetSlMode
+    {
+        FixedR = 0,
+        SwingHighLow = 1
+    }
+
+    /// <summary>Defines how M15 higher-timeframe trend alignment is evaluated.</summary>
+    public enum M15AlignmentMode
+    {
+        Off = 0,
+        FastMediumBias = 1,
+        StrictTrend = 2
     }
 
     /// <summary>Defines how H1 higher-timeframe trend alignment is evaluated.</summary>

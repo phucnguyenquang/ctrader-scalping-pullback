@@ -9,17 +9,23 @@
 | Phase | Scope | Status | Verification |
 | :--- | :--- | :--- | :--- |
 | **Phase 0: Indicator Port** | `ScalpingPullback.algo.cs` + `Shared/ScalpingMath.cs` | **Complete** | Builds (`0` warnings/errors), 55 indicator/timing/layout/legacy-bot tests pass; loaded visually in cTrader 5.9.162 ([VISUAL_TEST.md](VISUAL_TEST.md)) |
-| **Phase 1: Standalone Strategy** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | Builds (`0` warnings/errors), 8 new `StrategyTests` added (**63/63 total tests passing**) |
-| **Phase 2: New FTMO cBot** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete** | Builds (`0` warnings/errors), bundles `ScalpingPullback.Strategy.dll` into Release `ScalpingPullbackFtmoBot.algo` (`-p:AlgoPublish=false`), 10 `FtmoBotCoordinatorTests` added (**73/73 total tests passing**); installed locally at `/Users/phucnguyen/cAlgo/Sources/Robots/ScalpingPullbackFtmoBot.algo` |
-| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests across multiple market regimes | **Next** | Initial 1-month M1-bar smoke backtest recorded below; 6–12 month Tick Data validation pending |
+| **Phase 1: Standalone Strategy (v2)** | [STRATEGY.md](STRATEGY.md) + `ScalpingPullback.Strategy/` (`cAlgo.Strategies`) | **Complete** | Upgraded from v1 PAC-arrow prototype to **v2 Fractal Swing Pullback** (v1 selectable for A/B tests); builds (`0` warnings/errors), **78/78 total tests passing** |
+| **Phase 2: New FTMO cBot (v2)** | Fresh cTrader cBot wrapping `cAlgo.Strategies` ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), ignoring legacy `ScalpingPullback.Bot/`) | **Complete** | Updated for v2 parameters, structural TP1/TP2 preservation across slippage, and `FtmoRunAudit` v2 diagnostics; bundles `ScalpingPullback.Strategy.dll` into Release `ScalpingPullbackFtmoBot.algo` (`-p:AlgoPublish=false`), installed locally at `/Users/phucnguyen/cAlgo/Sources/Robots/ScalpingPullbackFtmoBot.algo` |
+| **Phase 3: Backtest & FTMO Validation** | XAUUSD M5 tick backtests comparing v2 vs v1 across market regimes | **Next** | Initial v1 1-month M1-bar smoke backtest recorded below; 6–12 month `Tick data from server` v2 vs v1 validation pending |
 
 ---
 
-## Locked Strategy Decisions (Phase 1)
+## Locked Strategy Decisions (v2 — Fractal Swing Pullback)
 
 - **Legacy cBot Status:** `ScalpingPullback.Bot/` is ignored/superseded for the new FTMO effort.
-- **Instrument & Timeframes:** `XAUUSD` on `M5` primary execution, filtered by `M15` strict trend (`RequireM15Trend = true`) and `H1` `FastMediumBias` (`FastEma(89)` vs `MediumEma(200)`, configurable to `StrictTrend` or `Off`).
-- **Calculation Mode:** Heikin Ashi candles (`UseHaCandles = true`) for PAC(34), EMAs (89/200/600), and recovery arrows; Bill Williams fractals use **raw** highs/lows with a `MaxFractalAgeBars = 20` freshness check.
+- **A/B Selectability:** `EntryMode` (`FractalPullback` default vs. `PacRecoveryArrow` v1) and `TargetSlMode` (`SwingHighLow` default vs. `FixedR` v1) remain exposed in `StrategyConfig` and cBot parameters for direct A/B backtesting (`StrategyConfig.CreateXauUsdM5FtmoV1Legacy()` reproduces v1).
+- **Instrument & Timeframes:** `XAUUSD` on `M5` primary execution (`250`-bar warmup), filtered by M5 mid-term ribbon (`FastEma(89)` vs `MediumEma(200)`, `PacClose` vs `MediumEma(200)`, `|Fast - Medium| >= 0.20 * ATR(14)`) and `M15Mode = FastMediumBias` (`M15 FastEma(89)` vs `MediumEma(200)`). `H1Mode = Off` and `RequireSlowEmaFilter = false` by default to eliminate multi-week lag.
+- **Entry Trigger & Pullback Quality:** Confirmed raw Bill Williams 5-bar fractals (`Bottom Fractal` for Long, `Top Fractal` for Short; ambiguous simultaneous top+bottom rejected). At pivot bar `p = n - 2`, price must pull back into PAC (`pivotLow <= pivotPacHigh` for Long / `pivotHigh >= pivotPacLow` for Short) without breaching `MediumEma ± 0.50 * ATR`, and confirmation bar `n` must close in trade direction.
+- **High/Low SL & Structural TP1/TP2:**
+  - **Strict SL:** `triggerPivotPrice ∓ 0.20 * ATR(14)` with no inward clamping; setups with SL outside `[0.60, 2.80] * ATR(14)` are rejected.
+  - **TP1 (`50%` partial + BE `+0.05R`):** Nearest opposing confirmed M5 swing High/Low within `60` bars (`∓ 0.10 * ATR`), falling back to nearest M15 swing (`40` M15 bars) or `1.50R` on full blue-sky / distant swings (`> 3.50R`). Rejects setups yielding `< 1.20R` to the nearest opposing swing.
+  - **TP2 (`50%` runner):** Next opposing M5/M15 swing in `[max(2.20R, tp1R + 0.50R), 4.00R]`, or `min(4.00R, max(3.00R, tp1R + 0.75R))` fallback.
+  - **Trailing & Exits:** `TrailMode = ConfirmedFractal` (`∓ 0.20 * ATR` after TP1), opposite M5 `Trend` flip exit, and `CalculatePartialCloseVolume` safeguard for unsplittable minimum lots.
 - **Session & News Protection:**
   - Entry window: **09:00–17:00 Vietnam Time (ICT, UTC+7)** = `02:00–10:00 UTC`.
   - Pre-US-news flatten: **19:00 ICT** = `12:00 UTC` (`ForceFlattenUtc`), closing any remaining open trade before US macro releases.
@@ -30,7 +36,6 @@
   - Overall loss guard: `-6.50%` hard trading halt (buffers inside FTMO `-10.0%`).
   - Daily protection: `+2.00%` daily profit lock, max `4` trades/day, pause day after `2` consecutive losses.
   - Challenge targets: Step 1 (`+10.1%` w/ buffer), Step 2 (`+5.1%` w/ buffer), and distinct Prague `TradingDaysCount` tracking for the 4-day minimum requirement.
-- **Exits & Volume Safety:** Structural SL clamped to `[1.0, 2.5] * ATR(14)`, 50% partial close at `+1.5R` + BE (`+0.05R`), monotonic PAC opposite-band trailing, TP2 at `+3.0R` (checked prior to TP1 on spikes), opposite-trend exit, and `CalculatePartialCloseVolume` safeguard for unsplittable minimum lots.
 
 ---
 
@@ -38,29 +43,27 @@
 
 ### Phase 2: New FTMO cBot
 - [x] Create a new cBot project ([ScalpingPullback.FtmoBot/](ScalpingPullback.FtmoBot/), separate from `ScalpingPullback.Bot/`) referencing `ScalpingPullback.Strategy`.
-- [x] Feed closed `M5`, `M15`, and `H1` bars from `MarketData.GetBars` into `IndicatorTracker` instances (`BarFeedHelper.IsBarClosed` + timestamp deduplication).
-- [x] Execute `PullbackFtmoStrategy.EvaluateClosedBar` on closed `M5` bars inside `02:00–10:00 UTC`.
-- [x] Execute `FtmoRiskManager.ShouldEmergencyFlatten` and `PullbackFtmoStrategy.ManageOpenPosition` on ticks/bars (handling partial closes via `CalculatePartialCloseVolume`, SL updates, and `12:00 UTC` flatten).
-- [x] Add structured FTMO run summary/audit logging (`FtmoRunAudit`: daily DD, max DD, `TradingDaysCount`, normalized rejection diagnostics, `FTMO_SUMMARY` / `FTMO_DAILY` JSON).
-- [x] Add deterministic cBot integration/adapter unit tests (`FtmoBotCoordinatorTests`) and compile with `-p:AlgoPublish=false`.
+- [x] Feed closed `M5`, `M15`, and `H1` bars from `MarketData.GetBars` into `IndicatorTracker` instances (`BarFeedHelper.IsBarClosed` + timestamp deduplication, capturing pivot-time context and rolling 20-swing High/Low history).
+- [x] Execute `PullbackFtmoStrategy.EvaluateClosedBar` on closed `M5` bars inside `02:00–10:00 UTC` (v2 Fractal Swing Pullback default + v1 selectable).
+- [x] Execute `FtmoRiskManager.ShouldEmergencyFlatten` and `PullbackFtmoStrategy.ManageOpenPosition` on ticks/bars (handling partial closes via `CalculatePartialCloseVolume`, structural TP1/TP2 preservation, confirmed-fractal trailing, and `12:00 UTC` flatten).
+- [x] Add structured FTMO run summary/audit logging (`FtmoRunAudit`: daily DD, max DD, `TradingDaysCount`, normalized v1/v2 rejection diagnostics, `FTMO_SUMMARY` / `FTMO_DAILY` JSON).
+- [x] Add deterministic cBot integration/adapter unit tests (`FtmoBotCoordinatorTests`, **78/78** total tests) and compile Release bundle with `-p:AlgoPublish=false`.
 
 ### Phase 3: Backtesting & Validation
-- [ ] Backtest on cTrader `XAUUSD M5` tick data across trending and choppy months.
+- [ ] Run **6–12 month** `Tick data from server` backtests on cTrader `XAUUSD M5` comparing **v2 (FractalPullback + SwingHighLow)** against **v1 (PacRecoveryArrow + FixedR)** across trending and choppy months.
 - [ ] Verify max daily loss stays `< 3.5%` and max overall drawdown stays `< 6.5%`.
-- [ ] Compare `H1AlignmentMode.FastMediumBias` vs `StrictTrend` on trade count, win rate, profit factor, and days to Step 1 (`+10%`) / Step 2 (`+5%`).
+- [ ] Sensitivity-test `M15Mode` (`FastMediumBias` vs `StrictTrend`), `H1Mode` (`Off` vs `FastMediumBias`), and `MinTp1R` on trade count, Long/Short balance, win rate, profit factor, and days to Step 1 (`+10%`) / Step 2 (`+5%`).
 - [ ] Document backtest metrics and chart verification findings in this repo.
 
 ---
 
 ## Backtest Log (Phase 3 Baseline)
 
-### Run 1 — Initial 1-Month Smoke Backtest (`21 Oct – 21 Nov 2026`)
-- **Environment & Settings:** FTMO cTrader `XAUUSD M5`, `Step1`, `H1Mode = FastMediumBias`, `TrailMode = PacOppositeBand`, `$100,000` starting capital, `0.50%` base risk, **`m1BarsFromServer` data** with `0.43` fixed spread (`$30/million` commission).
+### Run 1 — Initial 1-Month Smoke Backtest (v1 PAC-Arrow Baseline, `21 Oct – 21 Nov 2026`)
+- **Environment & Settings:** FTMO cTrader `XAUUSD M5`, v1 (`EntryMode = PacRecoveryArrow`, `TargetSlMode = FixedR`), `Step1`, `H1Mode = FastMediumBias`, `TrailMode = PacOppositeBand`, `$100,000` starting capital, `0.50%` base risk, **`m1BarsFromServer` data** with `0.43` fixed spread (`$30/million` commission).
 - **Results (`12` trade ideas / `17` deal legs, `0` Long / `12` Short):**
   - **Net Profit / ROI:** `+$725.45` (`+0.73%`), ending balance/equity `$100,725.45`.
   - **Win Rate / Profit Factor:** `50.00%` (`6W / 6L` by idea), **PF `1.22`** (gross profit `$3,989.19`, gross loss `-$3,263.74`).
   - **Risk & FTMO Compliance:** Max Daily Loss `1.16%` (`$1,162.90` on Oct 23, 2-loss daily pause activated), Max Overall Loss `0.48%` (`$481.57`), Max Peak-to-Trough Equity DD `1.92%` (`$1,952.76`), `8` Prague trading days (`Min4 = True`), `0` emergency flattens, `0` FTMO breaches, `2` pre-US-news (`12:00 UTC`) flattens, `5` TP1 partials.
-- **Post-Run Execution Polish (Redeployed):**
-  - Added a `2s` broker TP2 grace window (`brokerTp2GracePeriod`) plus quiet `EntityNotFound` (`PositionAlreadyClosed`) handling so hard broker TP2 fills do not log noisy fallback close failures.
-  - Combined TP1 breakeven + immediate PAC opposite-band trailing into a single `ModifyPosition` call and normalized initial entry `TP2` consistently with `TP1` (`2` additional unit tests added; **73/73** passing).
-- **Next Validation:** Run **6–12 month** `Tick data from server` backtests covering both bullish and bearish XAUUSD regimes before tuning parameters or adjusting base risk.
+- **Takeaway Leading to v2:** v1's `H1Mode = FastMediumBias` (~9-day H1 EMA 200 macro lag) and late PAC-channel exit arrows suppressed all Long entries and clipped risk-to-reward. v2 switches to confirmed raw fractal pullbacks, M5/M15 mid-term trend alignment, strict swing High/Low SL/TP (`>= 1.20R` filter), and confirmed-fractal trailing.
+- **Next Validation:** Run **6–12 month** `Tick data from server` backtests for **v2** (and A/B vs v1) covering both bullish and bearish XAUUSD regimes.

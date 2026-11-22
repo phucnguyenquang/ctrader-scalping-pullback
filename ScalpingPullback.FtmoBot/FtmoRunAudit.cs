@@ -30,6 +30,9 @@ namespace cAlgo.Robots
         public string Symbol { get; init; }
         public string TimeFrame { get; init; }
         public string ChallengeStep { get; init; }
+        public string EntryMode { get; init; }
+        public string TargetSlMode { get; init; }
+        public string M15Mode { get; init; }
         public string H1Mode { get; init; }
         public string TrailMode { get; init; }
         public double InitialBalance { get; init; }
@@ -48,6 +51,7 @@ namespace cAlgo.Robots
         public int TradingDaysCount { get; init; }
         public bool MinTradingDaysMet { get; init; }
         public bool ChallengeTargetReached { get; init; }
+        public int RawSignalCount { get; init; }
         public int RawM5ArrowCount { get; init; }
         public int SignalsEvaluated { get; init; }
         public int TotalTradesOpened { get; init; }
@@ -86,6 +90,7 @@ namespace cAlgo.Robots
         private double _maxPeakToTroughDrawdownUsd;
         private double _maxPeakToTroughDrawdownPct;
 
+        private int _rawSignalCount;
         private int _rawM5ArrowCount;
         private int _signalsEvaluated;
         private int _totalTradesOpened;
@@ -152,6 +157,8 @@ namespace cAlgo.Robots
             day.MaxDailyLossUsd = Math.Max(day.MaxDailyLossUsd, dailyLossUsd);
             day.MaxDailyLossPct = Math.Max(day.MaxDailyLossPct, dailyLossPct);
         }
+
+        public void RecordSignalSeen() => _rawSignalCount++;
 
         public void RecordArrowSeen() => _rawM5ArrowCount++;
 
@@ -241,6 +248,9 @@ namespace cAlgo.Robots
                 Symbol = symbol ?? string.Empty,
                 TimeFrame = timeFrame ?? string.Empty,
                 ChallengeStep = _config.ChallengeStep.ToString(),
+                EntryMode = _config.EntryMode.ToString(),
+                TargetSlMode = _config.TargetSlMode.ToString(),
+                M15Mode = _config.M15Mode.ToString(),
                 H1Mode = _config.H1Mode.ToString(),
                 TrailMode = _config.TrailMode.ToString(),
                 InitialBalance = Math.Round(initial, 2),
@@ -259,6 +269,7 @@ namespace cAlgo.Robots
                 TradingDaysCount = tradingDaysCount,
                 MinTradingDaysMet = tradingDaysCount >= 4,
                 ChallengeTargetReached = totalReturnPct >= _config.ChallengeTargetPercent,
+                RawSignalCount = _rawSignalCount,
                 RawM5ArrowCount = _rawM5ArrowCount,
                 SignalsEvaluated = _signalsEvaluated,
                 TotalTradesOpened = _totalTradesOpened,
@@ -306,10 +317,13 @@ namespace cAlgo.Robots
             var sb = new StringBuilder();
             sb.AppendFormat(
                 CultureInfo.InvariantCulture,
-                "FTMO Run Summary [{0} {1}] Step={2}, H1={3}, Trail={4}, Return={5:+0.00;-0.00;0.00}% (${6:+0.00;-0.00;0.00}), Balance=${7:0.00}, Equity=${8:0.00}",
+                "FTMO Run Summary [{0} {1}] Step={2}, Entry={3}, SlTp={4}, M15={5}, H1={6}, Trail={7}, Return={8:+0.00;-0.00;0.00}% (${9:+0.00;-0.00;0.00}), Balance=${10:0.00}, Equity=${11:0.00}",
                 s.Symbol,
                 s.TimeFrame,
                 s.ChallengeStep,
+                s.EntryMode,
+                s.TargetSlMode,
+                s.M15Mode,
                 s.H1Mode,
                 s.TrailMode,
                 s.TotalReturnPct,
@@ -332,7 +346,8 @@ namespace cAlgo.Robots
             sb.AppendLine();
             sb.AppendFormat(
                 CultureInfo.InvariantCulture,
-                "  Trades: Arrows={0}, Eval={1}, Opened={2}, Closed={3} (W={4}/L={5}/BE={6}, WinRate={7:0.00}%, PF={8:0.00}), TP1={9}, NewsFlatten={10}, FlipExit={11}, TradingDays={12} (Min4={13}), TargetReached={14}",
+                "  Trades: Signals={0}, Arrows={1}, Eval={2}, Opened={3}, Closed={4} (W={5}/L={6}/BE={7}, WinRate={8:0.00}%, PF={9:0.00}), TP1={10}, NewsFlatten={11}, FlipExit={12}, TradingDays={13} (Min4={14}), TargetReached={15}",
+                s.RawSignalCount,
                 s.RawM5ArrowCount,
                 s.SignalsEvaluated,
                 s.TotalTradesOpened,
@@ -396,7 +411,7 @@ namespace cAlgo.Robots
                 return "Max trades per day reached";
             if (rawReason.StartsWith("Daily consecutive loss limit reached", StringComparison.Ordinal))
                 return "Daily consecutive loss limit reached";
-            if (rawReason.Contains("exceeds max", StringComparison.Ordinal))
+            if (rawReason.StartsWith("Spread ", StringComparison.Ordinal) && rawReason.Contains("exceeds max", StringComparison.Ordinal))
                 return "Spread exceeds max";
             if (rawReason.StartsWith("Spread ", StringComparison.Ordinal) && rawReason.Contains(" of ATR ", StringComparison.Ordinal))
                 return "Spread exceeds ATR ratio";
@@ -408,6 +423,14 @@ namespace cAlgo.Robots
                 return "H1 strict trend misaligned";
             if (rawReason.StartsWith("Overextended ", StringComparison.Ordinal))
                 return "Overextended from PAC Close";
+            if (rawReason.StartsWith("Structural SL ", StringComparison.Ordinal) && rawReason.Contains("below min ATR", StringComparison.Ordinal))
+                return "Structural SL below min ATR threshold";
+            if (rawReason.StartsWith("Structural SL ", StringComparison.Ordinal) && rawReason.Contains("exceeds max ATR", StringComparison.Ordinal))
+                return "Structural SL exceeds max ATR threshold";
+            if (rawReason.StartsWith("Nearest swing target ", StringComparison.Ordinal))
+                return "Nearest swing target below min R:R";
+            if (rawReason.StartsWith("Nearest M15 swing target ", StringComparison.Ordinal))
+                return "Nearest M15 swing target below min R:R";
 
             return rawReason.Trim();
         }

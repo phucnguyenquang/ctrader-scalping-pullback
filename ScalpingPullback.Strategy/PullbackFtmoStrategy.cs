@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 
 namespace cAlgo.Strategies
 {
-    /// <summary>Evaluates XAUUSD M5 pullback entries with M15/H1 confluence and manages FTMO-compliant exits.</summary>
+    /// <summary>Evaluates XAUUSD M5 fractal pullback and PAC recovery entries with HTF alignment and FTMO risk management.</summary>
     public sealed class PullbackFtmoStrategy
     {
         private readonly StrategyConfig _config;
@@ -11,6 +12,33 @@ namespace cAlgo.Strategies
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _config.Validate();
+        }
+
+        /// <summary>Returns the raw directional signal (+1 Buy, -1 Sell, 0 None/Ambiguous) for the active EntryMode.</summary>
+        public int GetRawSignalDirection(IndicatorState m5)
+        {
+            if (m5 == null)
+                return 0;
+
+            if (_config.EntryMode == EntrySignalMode.PacRecoveryArrow)
+                return m5.ArrowDirection;
+
+            if (m5.NewBottomFractalConfirmed && m5.NewTopFractalConfirmed)
+                return 0;
+
+            return m5.NewBottomFractalConfirmed ? 1 : m5.NewTopFractalConfirmed ? -1 : 0;
+        }
+
+        /// <summary>Returns true if the closed M5 bar produced any raw signal candidate (including ambiguous simultaneous pivots).</summary>
+        public bool HasRawSignalCandidate(IndicatorState m5)
+        {
+            if (GetRawSignalDirection(m5) != 0)
+                return true;
+
+            return _config.EntryMode == EntrySignalMode.FractalPullback &&
+                   m5 != null &&
+                   m5.NewTopFractalConfirmed &&
+                   m5.NewBottomFractalConfirmed;
         }
 
         /// <summary>Returns true when the UTC time falls inside the configured trading window (default 09:00-17:00 ICT).</summary>
@@ -44,10 +72,13 @@ namespace cAlgo.Strategies
 
             riskManager.UpdateClockAndEquity(evaluationTimeUtc, equity, balance);
 
-            if (m5.BarIndex + 1 < _config.MinPrimaryWarmupBars)
-                return EntryDecision.Reject($"M5 warmup incomplete ({m5.BarIndex + 1}/{_config.MinPrimaryWarmupBars})");
+            int requiredM5Warmup = _config.RequireSlowEmaFilter
+                ? Math.Max(_config.MinPrimaryWarmupBars, _config.SlowEmaLength)
+                : _config.MinPrimaryWarmupBars;
+            if (m5.BarIndex + 1 < requiredM5Warmup)
+                return EntryDecision.Reject($"M5 warmup incomplete ({m5.BarIndex + 1}/{requiredM5Warmup})");
 
-            if (_config.RequireM15Trend && (m15 == null || m15.BarIndex + 1 < _config.MinHtfWarmupBars))
+            if (_config.M15Mode != M15AlignmentMode.Off && (m15 == null || m15.BarIndex + 1 < _config.MinHtfWarmupBars))
                 return EntryDecision.Reject("M15 warmup incomplete");
 
             if (_config.H1Mode != H1AlignmentMode.Off && (h1 == null || h1.BarIndex + 1 < _config.MinHtfWarmupBars))
@@ -78,12 +109,11 @@ namespace cAlgo.Strategies
             if (_config.MaxSpreadToAtrRatio > 0 && spread > m5.Atr * _config.MaxSpreadToAtrRatio)
                 return EntryDecision.Reject($"Spread {spread:F2} exceeds {_config.MaxSpreadToAtrRatio:P0} of ATR {m5.Atr:F2}");
 
-            int dir = m5.ArrowDirection;
-            if (dir == 0)
-                return EntryDecision.Reject("No closed-bar recovery arrow");
+            if (!TryResolveDirection(m5, out int dir, out string signalReject))
+                return EntryDecision.Reject(signalReject);
 
-            if (m5.Trend != dir)
-                return EntryDecision.Reject("M5 trend not aligned with arrow");
+            if (!IsM5TrendAligned(dir, m5, out string m5TrendReject))
+                return EntryDecision.Reject(m5TrendReject);
 
             if (_config.RequireSlowEmaFilter)
             {
@@ -99,22 +129,12 @@ namespace cAlgo.Strategies
             if (!IsHtfAligned(dir, m15, h1, out string htfReason))
                 return EntryDecision.Reject(htfReason);
 
-            if (_config.RequireDirectionalRawCandle)
-            {
-                bool candleAligned = dir == 1 ? m5.RawClose > m5.RawOpen : m5.RawClose < m5.RawOpen;
-                if (!candleAligned)
-                    return EntryDecision.Reject("Raw M5 candle not directional");
-            }
-
-            double extension = Math.Abs(m5.RawClose - m5.PacClose);
-            if (extension > m5.Atr * _config.MaxExtensionAtr)
-                return EntryDecision.Reject($"Overextended {extension:F2} from PAC Close");
+            if (!PassesEntryQualityGate(dir, m5, out string qualityReject))
+                return EntryDecision.Reject(qualityReject);
 
             double entryPrice = dir == 1 ? entryAsk : entryBid;
-            double stopLoss = ComputeInitialStopLoss(dir, entryPrice, m5);
-            double slDistance = Math.Abs(entryPrice - stopLoss);
-            if (slDistance <= 0)
-                return EntryDecision.Reject("Invalid SL distance");
+            if (!TryComputeStopAndTargets(dir, entryPrice, m5, m15, out double stopLoss, out double tp1, out double tp2, out string slTpReject))
+                return EntryDecision.Reject(slTpReject);
 
             return new EntryDecision
             {
@@ -122,10 +142,10 @@ namespace cAlgo.Strategies
                 Direction = dir,
                 EntryPrice = entryPrice,
                 StopLoss = stopLoss,
-                TakeProfit1 = entryPrice + dir * slDistance * _config.Tp1R,
-                TakeProfit2 = entryPrice + dir * slDistance * _config.Tp2R,
+                TakeProfit1 = tp1,
+                TakeProfit2 = tp2,
                 RiskPercent = riskManager.GetEffectiveRiskPercent(equity),
-                Reason = dir == 1 ? "Long PAC recovery aligned with M15/H1" : "Short PAC recovery aligned with M15/H1"
+                Reason = BuildEntryReason(dir)
             };
         }
 
@@ -208,12 +228,82 @@ namespace cAlgo.Strategies
             return PositionAction.Hold();
         }
 
+        private bool TryResolveDirection(IndicatorState m5, out int dir, out string rejectReason)
+        {
+            if (_config.EntryMode == EntrySignalMode.FractalPullback)
+            {
+                if (m5.NewBottomFractalConfirmed && m5.NewTopFractalConfirmed)
+                {
+                    dir = 0;
+                    rejectReason = "Ambiguous simultaneous top and bottom fractal";
+                    return false;
+                }
+
+                dir = m5.NewBottomFractalConfirmed ? 1 : m5.NewTopFractalConfirmed ? -1 : 0;
+                if (dir == 0)
+                {
+                    rejectReason = "No confirmed fractal pivot";
+                    return false;
+                }
+
+                rejectReason = null;
+                return true;
+            }
+
+            dir = m5.ArrowDirection;
+            if (dir == 0)
+            {
+                rejectReason = "No closed-bar recovery arrow";
+                return false;
+            }
+
+            rejectReason = null;
+            return true;
+        }
+
+        private bool IsM5TrendAligned(int dir, IndicatorState m5, out string rejectReason)
+        {
+            if (_config.EntryMode == EntrySignalMode.FractalPullback)
+            {
+                bool aligned = dir == 1
+                    ? m5.FastEma > m5.MediumEma && m5.PacClose > m5.MediumEma
+                    : m5.FastEma < m5.MediumEma && m5.PacClose < m5.MediumEma;
+                if (!aligned)
+                {
+                    rejectReason = "M5 mid-term trend misaligned";
+                    return false;
+                }
+
+                rejectReason = null;
+                return true;
+            }
+
+            if (m5.Trend != dir)
+            {
+                rejectReason = "M5 trend not aligned with arrow";
+                return false;
+            }
+
+            rejectReason = null;
+            return true;
+        }
+
         private bool IsHtfAligned(int dir, IndicatorState m15, IndicatorState h1, out string reason)
         {
-            if (_config.RequireM15Trend && m15.Trend != dir)
+            if (_config.M15Mode == M15AlignmentMode.StrictTrend && m15.Trend != dir)
             {
                 reason = $"M15 trend ({m15.Trend}) misaligned";
                 return false;
+            }
+
+            if (_config.M15Mode == M15AlignmentMode.FastMediumBias)
+            {
+                bool m15BiasOk = dir == 1 ? m15.FastEma > m15.MediumEma : m15.FastEma < m15.MediumEma;
+                if (!m15BiasOk)
+                {
+                    reason = "M15 Fast/Medium EMA bias misaligned";
+                    return false;
+                }
             }
 
             if (_config.H1Mode == H1AlignmentMode.StrictTrend && h1.Trend != dir)
@@ -224,8 +314,8 @@ namespace cAlgo.Strategies
 
             if (_config.H1Mode == H1AlignmentMode.FastMediumBias)
             {
-                bool biasOk = dir == 1 ? h1.FastEma > h1.MediumEma : h1.FastEma < h1.MediumEma;
-                if (!biasOk)
+                bool h1BiasOk = dir == 1 ? h1.FastEma > h1.MediumEma : h1.FastEma < h1.MediumEma;
+                if (!h1BiasOk)
                 {
                     reason = "H1 Fast/Medium EMA bias misaligned";
                     return false;
@@ -234,6 +324,323 @@ namespace cAlgo.Strategies
 
             reason = null;
             return true;
+        }
+
+        private bool PassesEntryQualityGate(int dir, IndicatorState m5, out string rejectReason)
+        {
+            if (_config.EntryMode == EntrySignalMode.FractalPullback)
+            {
+                (double pivotPrice, double pivotPacEdge, double pivotMedium, double pivotAtr) = ResolvePivotContext(dir, m5);
+                if (double.IsNaN(pivotPrice))
+                {
+                    rejectReason = "Missing fractal pivot price";
+                    return false;
+                }
+
+                if (_config.RequirePullbackToPac)
+                {
+                    bool pulledBack = dir == 1 ? pivotPrice <= pivotPacEdge : pivotPrice >= pivotPacEdge;
+                    if (!pulledBack)
+                    {
+                        rejectReason = "Fractal pivot did not pull back to PAC";
+                        return false;
+                    }
+                }
+
+                bool heldMedium = dir == 1
+                    ? pivotPrice >= pivotMedium - pivotAtr * _config.MaxPivotBelowMediumEmaAtr
+                    : pivotPrice <= pivotMedium + pivotAtr * _config.MaxPivotBelowMediumEmaAtr;
+                if (!heldMedium)
+                {
+                    rejectReason = "Fractal pivot breached Medium EMA boundary";
+                    return false;
+                }
+            }
+
+            if (_config.RequireDirectionalRawCandle)
+            {
+                bool candleAligned = dir == 1 ? m5.RawClose > m5.RawOpen : m5.RawClose < m5.RawOpen;
+                if (!candleAligned)
+                {
+                    rejectReason = "Raw M5 candle not directional";
+                    return false;
+                }
+            }
+
+            if (_config.EntryMode == EntrySignalMode.PacRecoveryArrow)
+            {
+                double extension = Math.Abs(m5.RawClose - m5.PacClose);
+                if (extension > m5.Atr * _config.MaxExtensionAtr)
+                {
+                    rejectReason = $"Overextended {extension:F2} from PAC Close";
+                    return false;
+                }
+            }
+
+            rejectReason = null;
+            return true;
+        }
+
+        private bool TryComputeStopAndTargets(
+            int dir,
+            double entryPrice,
+            IndicatorState m5,
+            IndicatorState m15,
+            out double stopLoss,
+            out double tp1,
+            out double tp2,
+            out string rejectReason)
+        {
+            if (_config.TargetSlMode == TargetSlMode.SwingHighLow)
+            {
+                (double pivotPrice, _, _, _) = ResolvePivotContext(dir, m5);
+                if (double.IsNaN(pivotPrice))
+                {
+                    stopLoss = double.NaN;
+                    tp1 = double.NaN;
+                    tp2 = double.NaN;
+                    rejectReason = "Missing fractal pivot for structural SL";
+                    return false;
+                }
+
+                stopLoss = pivotPrice - dir * (m5.Atr * _config.SlBufferAtr);
+                double slDistance = (entryPrice - stopLoss) * dir;
+                if (slDistance <= 0)
+                {
+                    tp1 = double.NaN;
+                    tp2 = double.NaN;
+                    rejectReason = "Invalid SL distance";
+                    return false;
+                }
+
+                if (slDistance < m5.Atr * _config.MinSlAtr)
+                {
+                    tp1 = double.NaN;
+                    tp2 = double.NaN;
+                    rejectReason = $"Structural SL {slDistance:F2} below min ATR threshold";
+                    return false;
+                }
+
+                if (slDistance > m5.Atr * _config.MaxSlAtr)
+                {
+                    tp1 = double.NaN;
+                    tp2 = double.NaN;
+                    rejectReason = $"Structural SL {slDistance:F2} exceeds max ATR threshold";
+                    return false;
+                }
+
+                return TryComputeSwingHighLowTargets(dir, entryPrice, slDistance, m5, m15, out tp1, out tp2, out rejectReason);
+            }
+
+            stopLoss = ComputeInitialStopLoss(dir, entryPrice, m5);
+            double fixedSlDistance = Math.Abs(entryPrice - stopLoss);
+            if (fixedSlDistance <= 0)
+            {
+                tp1 = double.NaN;
+                tp2 = double.NaN;
+                rejectReason = "Invalid SL distance";
+                return false;
+            }
+
+            tp1 = entryPrice + dir * fixedSlDistance * _config.Tp1R;
+            tp2 = entryPrice + dir * fixedSlDistance * _config.Tp2R;
+            rejectReason = null;
+            return true;
+        }
+
+        private bool TryComputeSwingHighLowTargets(
+            int dir,
+            double entryPrice,
+            double slDistance,
+            IndicatorState m5,
+            IndicatorState m15,
+            out double tp1,
+            out double tp2,
+            out string rejectReason)
+        {
+            double tpBuffer = m5.Atr * _config.TpBufferAtr;
+            List<double> m5Targets = CollectTargetPrices(m5, dir, _config.MaxSwingTargetLookbackBars, entryPrice, tpBuffer);
+            List<double> m15Targets = m15 != null
+                ? CollectTargetPrices(m15, dir, _config.MaxM15SwingTargetLookbackBars, entryPrice, tpBuffer)
+                : new List<double>();
+
+            double maxDirectTp1R = Math.Max(_config.MinTp1R, _config.MaxTp2R - 0.50);
+            if (m5Targets.Count > 0)
+            {
+                if (!TrySelectTp1(m5Targets[0], "Nearest swing target", dir, entryPrice, slDistance, maxDirectTp1R, out tp1, out rejectReason))
+                {
+                    tp2 = double.NaN;
+                    return false;
+                }
+            }
+            else if (m15Targets.Count > 0)
+            {
+                if (!TrySelectTp1(m15Targets[0], "Nearest M15 swing target", dir, entryPrice, slDistance, maxDirectTp1R, out tp1, out rejectReason))
+                {
+                    tp2 = double.NaN;
+                    return false;
+                }
+            }
+            else
+            {
+                tp1 = entryPrice + dir * slDistance * _config.Tp1R;
+            }
+
+            double tp1R = Math.Abs(tp1 - entryPrice) / slDistance;
+            double minTp2Dist = slDistance * Math.Max(_config.MinTp2R, tp1R + 0.50);
+            double maxTp2Dist = slDistance * _config.MaxTp2R;
+
+            var tp2Candidates = new List<double>();
+            AddEligibleTp2Candidates(tp2Candidates, m5Targets, dir, entryPrice, tp1, minTp2Dist, maxTp2Dist);
+            AddEligibleTp2Candidates(tp2Candidates, m15Targets, dir, entryPrice, tp1, minTp2Dist, maxTp2Dist);
+            tp2Candidates.Sort((a, b) => Math.Abs(a - entryPrice).CompareTo(Math.Abs(b - entryPrice)));
+
+            if (tp2Candidates.Count > 0)
+            {
+                tp2 = tp2Candidates[0];
+            }
+            else
+            {
+                double fallbackR = Math.Min(_config.MaxTp2R, Math.Max(_config.Tp2R, tp1R + 0.75));
+                tp2 = entryPrice + dir * slDistance * fallbackR;
+            }
+
+            rejectReason = null;
+            return true;
+        }
+
+        private bool TrySelectTp1(
+            double nearestTarget,
+            string prefix,
+            int dir,
+            double entryPrice,
+            double slDistance,
+            double maxDirectTp1R,
+            out double tp1,
+            out string rejectReason)
+        {
+            double nearestR = Math.Abs(nearestTarget - entryPrice) / slDistance;
+            if (nearestR < _config.MinTp1R)
+            {
+                tp1 = double.NaN;
+                rejectReason = $"{prefix} {nearestR:F2}R below min {_config.MinTp1R:F2}R";
+                return false;
+            }
+
+            tp1 = nearestR <= maxDirectTp1R
+                ? nearestTarget
+                : entryPrice + dir * slDistance * _config.Tp1R;
+            rejectReason = null;
+            return true;
+        }
+
+        private static List<double> CollectTargetPrices(
+            IndicatorState state,
+            int dir,
+            int maxAgeBars,
+            double entryPrice,
+            double tpBuffer)
+        {
+            var results = new List<double>();
+            if (state == null)
+                return results;
+
+            IReadOnlyList<SwingPoint> source = dir == 1 ? state.RecentFractalTops : state.RecentFractalBottoms;
+            if (source != null && source.Count > 0)
+            {
+                for (int i = 0; i < source.Count; i++)
+                    AddTargetIfEligible(results, source[i], state.BarIndex, maxAgeBars, dir, entryPrice, tpBuffer);
+            }
+            else
+            {
+                double fallbackPrice = dir == 1 ? state.LastFractalTop : state.LastFractalBottom;
+                int fallbackIndex = dir == 1 ? state.LastFractalTopBarIndex : state.LastFractalBottomBarIndex;
+                if (!double.IsNaN(fallbackPrice))
+                    AddTargetIfEligible(results, new SwingPoint(fallbackIndex, fallbackPrice), state.BarIndex, maxAgeBars, dir, entryPrice, tpBuffer);
+            }
+
+            results.Sort((a, b) => Math.Abs(a - entryPrice).CompareTo(Math.Abs(b - entryPrice)));
+            return results;
+        }
+
+        private static void AddTargetIfEligible(
+            List<double> results,
+            SwingPoint swing,
+            int currentBarIndex,
+            int maxAgeBars,
+            int dir,
+            double entryPrice,
+            double tpBuffer)
+        {
+            if (double.IsNaN(swing.Price))
+                return;
+
+            if (swing.BarIndex >= 0 && currentBarIndex >= 0 && (currentBarIndex - swing.BarIndex) > maxAgeBars)
+                return;
+
+            double target = swing.Price - dir * tpBuffer;
+            if ((target - entryPrice) * dir > 0)
+                results.Add(target);
+        }
+
+        private static void AddEligibleTp2Candidates(
+            List<double> destination,
+            List<double> targets,
+            int dir,
+            double entryPrice,
+            double tp1,
+            double minDist,
+            double maxDist)
+        {
+            const double epsilon = 1e-9;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                double t = targets[i];
+                if ((t - tp1) * dir <= epsilon)
+                    continue;
+
+                double dist = Math.Abs(t - entryPrice);
+                if (dist >= minDist - epsilon && dist <= maxDist + epsilon)
+                    destination.Add(t);
+            }
+        }
+
+        private static (double pivotPrice, double pivotPacEdge, double pivotMedium, double pivotAtr) ResolvePivotContext(
+            int dir,
+            IndicatorState m5)
+        {
+            if (dir == 1)
+            {
+                double price = !double.IsNaN(m5.ConfirmedBottomPivotPrice) ? m5.ConfirmedBottomPivotPrice : m5.LastFractalBottom;
+                double pacEdge = !double.IsNaN(m5.ConfirmedBottomPivotPacHigh) ? m5.ConfirmedBottomPivotPacHigh : m5.PacHigh;
+                double medium = !double.IsNaN(m5.ConfirmedBottomPivotMediumEma) ? m5.ConfirmedBottomPivotMediumEma : m5.MediumEma;
+                double atr = !double.IsNaN(m5.ConfirmedBottomPivotAtr) && m5.ConfirmedBottomPivotAtr > 0
+                    ? m5.ConfirmedBottomPivotAtr
+                    : m5.Atr;
+                return (price, pacEdge, medium, atr);
+            }
+
+            double topPrice = !double.IsNaN(m5.ConfirmedTopPivotPrice) ? m5.ConfirmedTopPivotPrice : m5.LastFractalTop;
+            double topPacEdge = !double.IsNaN(m5.ConfirmedTopPivotPacLow) ? m5.ConfirmedTopPivotPacLow : m5.PacLow;
+            double topMedium = !double.IsNaN(m5.ConfirmedTopPivotMediumEma) ? m5.ConfirmedTopPivotMediumEma : m5.MediumEma;
+            double topAtr = !double.IsNaN(m5.ConfirmedTopPivotAtr) && m5.ConfirmedTopPivotAtr > 0
+                ? m5.ConfirmedTopPivotAtr
+                : m5.Atr;
+            return (topPrice, topPacEdge, topMedium, topAtr);
+        }
+
+        private string BuildEntryReason(int dir)
+        {
+            if (_config.EntryMode == EntrySignalMode.FractalPullback)
+            {
+                return dir == 1
+                    ? "Long fractal pullback with swing H/L targets"
+                    : "Short fractal pullback with swing H/L targets";
+            }
+
+            return dir == 1
+                ? "Long PAC recovery aligned with M15/H1"
+                : "Short PAC recovery aligned with M15/H1";
         }
 
         private bool ShouldForceFlattenForTime(DateTime? currentTimeUtc)

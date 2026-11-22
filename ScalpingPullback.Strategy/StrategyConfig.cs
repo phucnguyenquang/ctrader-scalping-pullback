@@ -15,29 +15,41 @@ namespace cAlgo.Strategies
         public bool FilterIdealFractals { get; set; } = false;
         public int AtrLength { get; set; } = 14;
 
+        // Strategy mode (v2 Fractal Swing Pullback default; v1 PAC Arrow selectable for A/B testing)
+        public EntrySignalMode EntryMode { get; set; } = EntrySignalMode.FractalPullback;
+        public TargetSlMode TargetSlMode { get; set; } = TargetSlMode.SwingHighLow;
+
         // Warmup & Higher-Timeframe alignment
-        public int MinPrimaryWarmupBars { get; set; } = 600;
+        public int MinPrimaryWarmupBars { get; set; } = 250;
         public int MinHtfWarmupBars { get; set; } = 200;
-        public bool RequireM15Trend { get; set; } = true;
-        public H1AlignmentMode H1Mode { get; set; } = H1AlignmentMode.FastMediumBias;
+        public M15AlignmentMode M15Mode { get; set; } = M15AlignmentMode.FastMediumBias;
+        public H1AlignmentMode H1Mode { get; set; } = H1AlignmentMode.Off;
 
         // Entry quality filters
-        public bool RequireSlowEmaFilter { get; set; } = true;
+        public bool RequireSlowEmaFilter { get; set; } = false;
         public bool RequireDirectionalRawCandle { get; set; } = true;
-        public double MinEmaGapAtr { get; set; } = 0.25;
+        public bool RequirePullbackToPac { get; set; } = true;
+        public double MaxPivotBelowMediumEmaAtr { get; set; } = 0.50;
+        public double MinEmaGapAtr { get; set; } = 0.20;
         public double MaxExtensionAtr { get; set; } = 1.80;
 
         // Structural SL & Two-stage TP / Trailing
         public int MaxFractalAgeBars { get; set; } = 20;
-        public double SlBufferAtr { get; set; } = 0.25;
-        public double MinSlAtr { get; set; } = 1.00;
-        public double MaxSlAtr { get; set; } = 2.50;
+        public double SlBufferAtr { get; set; } = 0.20;
+        public double MinSlAtr { get; set; } = 0.60;
+        public double MaxSlAtr { get; set; } = 2.80;
+        public double TpBufferAtr { get; set; } = 0.10;
+        public double MinTp1R { get; set; } = 1.20;
         public double Tp1R { get; set; } = 1.50;
         public double PartialCloseFraction { get; set; } = 0.50;
         public bool MoveToBreakevenAtTp1 { get; set; } = true;
         public double BreakevenOffsetR { get; set; } = 0.05;
+        public double MinTp2R { get; set; } = 2.20;
+        public double MaxTp2R { get; set; } = 4.00;
         public double Tp2R { get; set; } = 3.00;
-        public TrailingStopMode TrailMode { get; set; } = TrailingStopMode.PacOppositeBand;
+        public int MaxSwingTargetLookbackBars { get; set; } = 60;
+        public int MaxM15SwingTargetLookbackBars { get; set; } = 40;
+        public TrailingStopMode TrailMode { get; set; } = TrailingStopMode.ConfirmedFractal;
         public bool TrailAfterTp1Only { get; set; } = true;
         public bool ExitOnOppositeTrend { get; set; } = true;
 
@@ -64,7 +76,7 @@ namespace cAlgo.Strategies
         public bool StopOnChallengeTargetReached { get; set; } = true;
         public double ChallengeTargetBufferPct { get; set; } = 0.10;
 
-        /// <summary>Creates the default XAUUSD M5 FTMO 2-step strategy preset.</summary>
+        /// <summary>Creates the default XAUUSD M5 FTMO 2-step strategy preset (v2 Fractal Swing Pullback).</summary>
         public static StrategyConfig CreateXauUsdM5Ftmo(
             FtmoChallengeStep step = FtmoChallengeStep.Step1,
             double initialBalance = 100000.0)
@@ -73,6 +85,29 @@ namespace cAlgo.Strategies
             {
                 ChallengeStep = step,
                 InitialAccountBalance = initialBalance
+            };
+        }
+
+        /// <summary>Creates the legacy v1 PAC-recovery-arrow preset for A/B backtesting.</summary>
+        public static StrategyConfig CreateXauUsdM5FtmoV1Legacy(
+            FtmoChallengeStep step = FtmoChallengeStep.Step1,
+            double initialBalance = 100000.0)
+        {
+            return new StrategyConfig
+            {
+                ChallengeStep = step,
+                InitialAccountBalance = initialBalance,
+                EntryMode = EntrySignalMode.PacRecoveryArrow,
+                TargetSlMode = TargetSlMode.FixedR,
+                MinPrimaryWarmupBars = 600,
+                M15Mode = M15AlignmentMode.StrictTrend,
+                H1Mode = H1AlignmentMode.FastMediumBias,
+                RequireSlowEmaFilter = true,
+                MinEmaGapAtr = 0.25,
+                SlBufferAtr = 0.25,
+                MinSlAtr = 1.00,
+                MaxSlAtr = 2.50,
+                TrailMode = TrailingStopMode.PacOppositeBand
             };
         }
 
@@ -91,10 +126,19 @@ namespace cAlgo.Strategies
                 throw new ArgumentOutOfRangeException(nameof(Lookback), "Lookback must be >= 1.");
             if (MaxFractalAgeBars < 1)
                 throw new ArgumentOutOfRangeException(nameof(MaxFractalAgeBars), "Max fractal age bars must be >= 1.");
+            if (MaxSwingTargetLookbackBars < 5 || MaxM15SwingTargetLookbackBars < 5)
+                throw new ArgumentOutOfRangeException(nameof(MaxSwingTargetLookbackBars), "Swing target lookback bars must be >= 5.");
+            if (SlBufferAtr < 0 || TpBufferAtr < 0 || MaxPivotBelowMediumEmaAtr < 0 || MinEmaGapAtr < 0)
+                throw new ArgumentOutOfRangeException(nameof(SlBufferAtr), "ATR buffer and threshold values must be >= 0.");
             if (MinSlAtr <= 0 || MaxSlAtr < MinSlAtr)
                 throw new ArgumentOutOfRangeException(nameof(MinSlAtr), "Invalid SL ATR bounds.");
-            if (Tp1R <= 0 || Tp2R < Tp1R)
-                throw new ArgumentOutOfRangeException(nameof(Tp1R), "TP2R must be >= TP1R > 0.");
+            if (MinTp1R <= 0 || Tp1R <= 0 || Tp2R < Tp1R)
+                throw new ArgumentOutOfRangeException(nameof(Tp1R), "TP2R must be >= TP1R > 0 and MinTp1R > 0.");
+            if (MinTp2R <= 0 || MaxTp2R < MinTp2R)
+                throw new ArgumentOutOfRangeException(nameof(MinTp2R), "MaxTp2R must be >= MinTp2R > 0.");
+            if (TargetSlMode == TargetSlMode.SwingHighLow &&
+                (MinTp2R < MinTp1R || MaxTp2R < MinTp1R + 0.50 || Tp1R < MinTp1R))
+                throw new ArgumentOutOfRangeException(nameof(MinTp2R), "Swing High/Low target bounds must be consistent with MinTp1R.");
             if (PartialCloseFraction <= 0 || PartialCloseFraction >= 1)
                 throw new ArgumentOutOfRangeException(nameof(PartialCloseFraction), "Partial close fraction must be in (0, 1).");
             if (BaseRiskPercent <= 0 || BaseRiskPercent > 2.0)
